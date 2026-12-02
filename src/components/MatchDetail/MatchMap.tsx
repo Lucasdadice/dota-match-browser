@@ -9,6 +9,7 @@ import { useSquareSize } from '../../hooks/useSquareSize'
 import { healthAt } from '../../utils/health'
 import { deathAt, FOUNTAIN } from '../../utils/death'
 import { advance, DEFAULT_SPEED, PLAYBACK_SPEEDS, playFrom, type PlaybackSpeed } from '../../utils/playback'
+import { campColor, campCountAt, laneCreepsAt, type LaneCreepRow } from '../../utils/creeps'
 
 /** The size every overlay used to be drawn at; overlay sizes scale from it. */
 const BASE_SIZE = 520
@@ -157,6 +158,16 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
                       mapSize={size}
                     />
                   ))}
+              </svg>
+            )}
+
+            {/* Jungle camps and lane creeps (live mode), under buildings and heroes */}
+            {showLive && (positions?.camps || positions?.laneCreeps) && (
+              <svg className="absolute inset-0 pointer-events-none" width={size} height={size}>
+                {positions.camps?.map((c, i) => (
+                  <CampMarker key={i} camp={c} sec={currentSec} mapSize={size} scale={scale} />
+                ))}
+                <LaneCreeps row={laneCreepsAt(positions.laneCreeps, currentSec)} mapSize={size} scale={scale} />
               </svg>
             )}
 
@@ -380,6 +391,56 @@ function HeroHeatLayer({
           fillOpacity={Math.max(0.04, Math.min(pt.count / maxCount, 0.85))}
         />
       ))}
+    </g>
+  )
+}
+
+/** A small triangle: green small, orange medium, red large and ancient; grey while cleared. */
+function CampMarker({
+  camp,
+  sec,
+  mapSize,
+  scale,
+}: {
+  camp: NonNullable<Positions['camps']>[number]
+  sec: number
+  mapSize: number
+  scale: number
+}) {
+  const count = campCountAt(camp.alive, sec)
+  const cx = coordToSvg(camp.x, 'x', mapSize)
+  const cy = coordToSvg(camp.y, 'y', mapSize)
+  const h = 3.5 * scale
+  return (
+    <polygon
+      points={`${cx},${cy - h} ${cx + h},${cy + h * 0.75} ${cx - h},${cy + h * 0.75}`}
+      fill={campColor(camp.type, count)}
+      fillOpacity={count > 0 ? 1 : 0.7}
+      stroke="#0f172a"
+      strokeWidth={1}
+    >
+      <title>{`${camp.type} camp${count > 0 ? `: ${count} alive` : ': cleared'}`}</title>
+    </polygon>
+  )
+}
+
+/** Every lane creep as a small dot, one path per team so ~100 dots stay two DOM nodes. */
+function LaneCreeps({ row, mapSize, scale }: { row: LaneCreepRow | null; mapSize: number; scale: number }) {
+  if (!row) return null
+  const r = 1.6 * scale
+  const dots = (xy: number[]) => {
+    let d = ''
+    for (let i = 0; i + 1 < xy.length; i += 2) {
+      const x = coordToSvg(xy[i], 'x', mapSize)
+      const y = coordToSvg(xy[i + 1], 'y', mapSize)
+      d += `M${(x - r).toFixed(1)} ${y.toFixed(1)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
+    }
+    return d
+  }
+  return (
+    <g stroke="#0f172a" strokeWidth={0.6}>
+      <path d={dots(row[1])} fill="#4ade80" />
+      <path d={dots(row[2])} fill="#f87171" />
     </g>
   )
 }

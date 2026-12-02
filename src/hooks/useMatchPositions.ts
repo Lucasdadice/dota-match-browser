@@ -1,4 +1,5 @@
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { CampType, LaneCreepRow } from '../utils/creeps'
 
 const PARSER_URL = import.meta.env.VITE_PARSER_URL as string | undefined
 
@@ -20,6 +21,16 @@ export interface Positions {
     y: number
     destroyedAt: number | null
     unitName?: string
+  }>
+  /** Per second: [second, Radiant xy, Dire xy], xy flattened [x1, y1, x2, y2, ...]; missing in older parses. */
+  laneCreeps?: LaneCreepRow[]
+  /** Neutral camps; `alive` has a [second, living count] row each time the count changes. Missing in older parses. */
+  camps?: Array<{
+    type: CampType
+    side: number // 2 = Radiant, 3 = Dire
+    x: number
+    y: number
+    alive: Array<[number, number]>
   }>
 }
 

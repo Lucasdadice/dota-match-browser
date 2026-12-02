@@ -7,6 +7,8 @@ import { useMatchDetail } from '../hooks/useMatchDetail'
 import { useHeroes, useItems } from '../hooks/useConstants'
 import { formatDate, formatDuration } from '../utils/formatters'
 import { buildColorMap } from '../utils/teamColors'
+import { openDotaOffset } from '../utils/kda'
+import { useLoadedPositions } from '../hooks/useMatchPositions'
 
 export function MatchPage() {
   const { matchId } = useParams<{ matchId: string }>()
@@ -52,6 +54,19 @@ function MatchView({
   itemMap: Map<string, Item> | undefined
 }) {
   const [currentSec, setCurrentSec] = useState(match.duration)
+  // The slider runs on the parser's seconds (the map); OpenDota's stats run ~8 s later.
+  // Shift the cards by the gap measured from deaths, so they change when the map does.
+  const positions = useLoadedPositions(String(match.match_id))
+  const offset = useMemo(() => {
+    if (!positions) return 0
+    const byParserId = new Map(positions.players.map((p) => [p.playerId, p.health]))
+    return openDotaOffset(
+      match.players.map((p) => ({
+        deathTimes: (p.deaths_log ?? []).map((d) => d.time),
+        health: byParserId.get(p.player_slot < 128 ? p.player_slot : p.player_slot - 128 + 5),
+      })),
+    )
+  }, [positions, match])
   const [visible, setVisible] = useState<Set<number>>(() => new Set(match.players.map((p) => p.player_slot)))
   const colorMap = useMemo(() => buildColorMap(match), [match])
 
@@ -69,7 +84,7 @@ function MatchView({
       match={match}
       heroMap={heroMap}
       itemMap={itemMap}
-      currentSec={currentSec}
+      currentSec={currentSec + offset}
       visible={visible}
       onToggle={toggle}
       colorMap={colorMap}

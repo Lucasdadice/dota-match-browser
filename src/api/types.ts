@@ -119,6 +119,8 @@ export interface MatchPlayer {
   neutral_item_history?: { time: number; item_neutral: string }[]
   purchase_log?: PurchaseLogEntry[]
   kills_log?: KillLogEntry[]
+  deaths_log?: KillLogEntry[]
+  assists_log?: KillLogEntry[]
   buyback_log?: BuybackLogEntry[]
   ability_uses?: AbilityUseEntry[]
   gold_t?: number[]

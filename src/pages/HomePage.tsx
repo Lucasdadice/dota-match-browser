@@ -6,14 +6,11 @@ import { useHeroes } from '../hooks/useConstants'
 import { useMe, usePeers, useSteamFriends } from '../hooks/useSession'
 import { loginHref, logoutHref } from '../api/session'
 import { buildFriendList, type FriendEntry } from '../utils/friends'
-
-const DEFAULT_ACCOUNT_ID = '64127936'
+import { savedAccountId } from '../utils/accountId'
 
 export function HomePage() {
   const { data: me, isLoading: meLoading } = useMe()
-  const [typedAccountId, setTypedAccountId] = useState(
-    () => localStorage.getItem('dotaAccountId') ?? DEFAULT_ACCOUNT_ID,
-  )
+  const [typedAccountId, setTypedAccountId] = useState(() => savedAccountId())
   const [input, setInput] = useState(typedAccountId)
   const [friend, setFriend] = useState<FriendEntry | null>(null)
   const [together, setTogether] = useState(false)
@@ -142,6 +139,13 @@ export function HomePage() {
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {!viewedAccountId && !meLoading && (
+              <div className="text-gray-500 text-center py-12 bg-gray-900 rounded-xl border border-gray-800 px-6">
+                <div className="font-medium text-gray-300 mb-1">No account loaded</div>
+                Enter your OpenDota account ID above, or sign in through Steam, to see your matches.
               </div>
             )}
 

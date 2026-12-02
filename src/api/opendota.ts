@@ -30,4 +30,8 @@ export const api = {
 
   items: () =>
     get<Record<string, Item>>('/constants/items'),
+
+  /** XP needed to reach each level: index n = XP for level n + 1, starting at 0. */
+  xpLevels: () =>
+    get<number[]>('/constants/xp_level'),
 }

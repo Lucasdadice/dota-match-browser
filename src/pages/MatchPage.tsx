@@ -4,7 +4,7 @@ import type { Hero, Item, Match } from '../api/types'
 import { MatchMap } from '../components/MatchDetail/MatchMap'
 import { TeamSidebar } from '../components/MatchDetail/TeamSidebar'
 import { useMatchDetail } from '../hooks/useMatchDetail'
-import { useHeroes, useItems } from '../hooks/useConstants'
+import { useHeroes, useItems, useXpLevels } from '../hooks/useConstants'
 import { formatDate, formatDuration } from '../utils/formatters'
 import { buildColorMap } from '../utils/teamColors'
 import { openDotaOffset } from '../utils/kda'
@@ -67,6 +67,14 @@ function MatchView({
       })),
     )
   }, [positions, match])
+  const xpTable = useXpLevels().data
+  const statsBySlot = useMemo(() => {
+    const map = new Map<number, Array<[number, number, number, number]>>()
+    for (const p of positions?.players ?? []) {
+      if (p.stats) map.set(p.playerId < 5 ? p.playerId : p.playerId - 5 + 128, p.stats)
+    }
+    return map
+  }, [positions])
   const [visible, setVisible] = useState<Set<number>>(() => new Set(match.players.map((p) => p.player_slot)))
   const colorMap = useMemo(() => buildColorMap(match), [match])
 
@@ -85,6 +93,9 @@ function MatchView({
       heroMap={heroMap}
       itemMap={itemMap}
       currentSec={currentSec + offset}
+      parserSec={currentSec}
+      statsBySlot={statsBySlot}
+      xpTable={xpTable}
       visible={visible}
       onToggle={toggle}
       colorMap={colorMap}

@@ -54,7 +54,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   return (
     <div className="flex flex-col h-full min-h-0 gap-3">
       {/* Map: the box takes all free space, the map is the largest square that fits */}
-      <div ref={boxRef} className="flex-1 min-h-[280px] flex items-center justify-center">
+      <div ref={boxRef} className="aspect-square max-h-[85vh] xl:aspect-auto xl:max-h-none xl:flex-1 xl:min-h-0 flex items-center justify-center">
         {size > 0 && (
           <div
             className="relative rounded-lg overflow-hidden border border-gray-800 shadow-2xl shadow-black/50"

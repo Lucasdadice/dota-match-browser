@@ -94,7 +94,7 @@ function MatchView({
       </header>
 
       <main className="flex-1 min-h-0 grid gap-4 p-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(260px,340px)_1fr_minmax(260px,340px)]">
-        <div className="sm:col-span-2 xl:col-span-1 xl:col-start-2 xl:row-start-1 min-h-0 h-[min(100vw,85vh)] xl:h-auto">
+        <div className="sm:col-span-2 xl:col-span-1 xl:col-start-2 xl:row-start-1 min-h-0">
           <MatchMap
             match={match}
             heroMap={heroMap}

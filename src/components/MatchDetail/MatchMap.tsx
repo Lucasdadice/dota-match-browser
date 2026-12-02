@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createWheelStepper } from '../../utils/wheelStep'
 import type { Hero, Match } from '../../api/types'
 import { HeroIcon } from '../common/HeroIcon'
@@ -8,6 +8,7 @@ import { isParserConfigured, useMatchPositions, useServerCachedPositions, type P
 import { useSquareSize } from '../../hooks/useSquareSize'
 import { healthAt } from '../../utils/health'
 import { deathAt, FOUNTAIN } from '../../utils/death'
+import { advance, DEFAULT_SPEED, PLAYBACK_SPEEDS, playFrom, type PlaybackSpeed } from '../../utils/playback'
 
 /** The size every overlay used to be drawn at; overlay sizes scale from it. */
 const BASE_SIZE = 520
@@ -37,10 +38,18 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
 
   // Mouse wheel over the slider panel: one game second per notch, up = forward. A native,
   // non-passive listener, because React's onWheel can't stop the page from scrolling.
-  const latest = useRef({ currentSec, onSeek, duration: match.duration })
+  const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState<PlaybackSpeed>(DEFAULT_SPEED)
+  const latest = useRef({ currentSec, onSeek, duration: match.duration, speed })
   useLayoutEffect(() => {
-    latest.current = { currentSec, onSeek, duration: match.duration }
+    latest.current = { currentSec, onSeek, duration: match.duration, speed }
   })
+  // A second the person moved to by hand while the replay plays; playback carries on from it.
+  const movedTo = useRef<number | null>(null)
+  const seekByHand = useCallback((sec: number) => {
+    movedTo.current = sec
+    latest.current.onSeek(sec)
+  }, [])
   const wheelCleanup = useRef<(() => void) | null>(null)
   const sliderPanelRef = useCallback((el: HTMLDivElement | null) => {
     wheelCleanup.current?.()
@@ -51,12 +60,39 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
       e.preventDefault()
       const dir = step(e.deltaY, e.deltaMode)
       if (dir === 0) return
-      const { currentSec: sec, onSeek: seek, duration } = latest.current
-      seek(Math.min(duration, Math.max(0, sec + dir)))
+      const { currentSec: sec, duration } = latest.current
+      seekByHand(Math.min(duration, Math.max(0, sec + dir)))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     wheelCleanup.current = () => el.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [seekByHand])
+
+  // Play: the slider moves at `speed` game seconds per real second, a whole second at a time, until the end.
+  useEffect(() => {
+    if (!playing) return
+    let pos = playFrom(latest.current.currentSec, latest.current.duration)
+    let shown = Math.floor(pos)
+    movedTo.current = null
+    latest.current.onSeek(shown)
+    let last = performance.now()
+    let frame = requestAnimationFrame(function tick(now) {
+      const { onSeek: seek, duration, speed: rate } = latest.current
+      if (movedTo.current !== null) {
+        pos = shown = movedTo.current
+        movedTo.current = null
+      }
+      const step = advance(pos, now - last, rate, duration)
+      last = now
+      pos = step.sec
+      if (Math.floor(pos) !== shown) {
+        shown = Math.floor(pos)
+        seek(shown)
+      }
+      if (step.ended) setPlaying(false)
+      else frame = requestAnimationFrame(tick)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [playing])
   const scale = size / BASE_SIZE
 
   // null = no click yet: live mode is on exactly when the parser already has this match cached
@@ -280,6 +316,27 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
               {showLive ? '● Live' : 'Live positions'}
             </button>
           )}
+          <button
+            onClick={() => setPlaying(!playing)}
+            aria-label={playing ? 'Pause replay' : 'Play replay'}
+            title={playing ? 'Pause' : currentSec >= match.duration ? 'Play from the start' : 'Play'}
+            className="shrink-0 w-8 h-7 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition-colors"
+          >
+            {playing ? '❚❚' : '▶'}
+          </button>
+          <select
+            value={speed}
+            onChange={(e) => setSpeed(Number(e.target.value) as PlaybackSpeed)}
+            aria-label="Playback speed"
+            title="Game seconds per second"
+            className="shrink-0 bg-gray-800 text-gray-200 text-xs rounded px-1 py-1 border border-gray-700"
+          >
+            {PLAYBACK_SPEEDS.map((s) => (
+              <option key={s} value={s}>
+                {s}x
+              </option>
+            ))}
+          </select>
           <span className="text-yellow-400 font-mono text-sm w-12 text-right">{formatTime(currentSec)}</span>
           <input
             type="range"
@@ -287,7 +344,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             max={match.duration}
             step={1}
             value={currentSec}
-            onChange={(e) => onSeek(Number(e.target.value))}
+            onChange={(e) => seekByHand(Number(e.target.value))}
             aria-label="Match time"
             className="flex-1 accent-indigo-500"
           />

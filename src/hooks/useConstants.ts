@@ -34,3 +34,12 @@ export function useItems() {
     },
   })
 }
+
+export function useXpLevels() {
+  return useQuery({
+    queryKey: ['constants', 'xp_level'],
+    queryFn: api.xpLevels,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  })
+}

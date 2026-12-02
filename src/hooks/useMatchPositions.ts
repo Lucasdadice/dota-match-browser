@@ -11,6 +11,7 @@ export interface Positions {
     heroName: string
     positions: Array<[number, number, number]> // [second, x, y]
     health?: Array<[number, number, number]> // [second, hp, maxHp]; missing in older parses
+    stats?: Array<[number, number, number, number]> // [second, level, xp, gold]; missing in older parses
   }>
   buildings?: Array<{
     type: 'tower' | 'barracks'

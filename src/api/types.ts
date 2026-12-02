@@ -121,6 +121,7 @@ export interface MatchPlayer {
   kills_log?: KillLogEntry[]
   deaths_log?: KillLogEntry[]
   assists_log?: KillLogEntry[]
+  networth_t?: number[]
   buyback_log?: BuybackLogEntry[]
   ability_uses?: AbilityUseEntry[]
   gold_t?: number[]

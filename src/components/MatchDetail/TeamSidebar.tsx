@@ -3,6 +3,7 @@ import { HeroIcon } from '../common/HeroIcon'
 import { ItemIcon } from '../common/ItemIcon'
 import { formatGold, isRadiant } from '../../utils/formatters'
 import { statAt } from '../../utils/matchTime'
+import { interpolateAt, levelFromXp, sampleAt } from '../../utils/progress'
 import { kdaAt } from '../../utils/kda'
 import { estimateInventory } from '../../utils/inventory'
 import { useElementSize } from '../../hooks/useElementSize'
@@ -12,7 +13,12 @@ interface Props {
   match: Match
   heroMap: Map<number, Hero> | undefined
   itemMap: Map<string, Item> | undefined
+  /** OpenDota time: slider + the measured OpenDota/parser gap. */
   currentSec: number
+  /** The slider's own second, the parser's timeline. */
+  parserSec: number
+  statsBySlot: Map<number, Array<[number, number, number, number]>>
+  xpTable: number[] | undefined
   visible: Set<number>
   onToggle: (slot: number) => void
   colorMap: Map<number, string>
@@ -22,7 +28,7 @@ interface Props {
 const BASE_CARD_WIDTH = 340
 const BASE_CARD_HEIGHT = 150
 
-export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, visible, onToggle, colorMap }: Props) {
+export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, parserSec, statsBySlot, xpTable, visible, onToggle, colorMap }: Props) {
   const radiant = team === 'radiant'
   const players = match.players
     .filter((p) => isRadiant(p.player_slot) === radiant)
@@ -63,6 +69,8 @@ export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, visible
             currentSec={currentSec}
             hasTimeData={hasTimeData}
             duration={match.duration}
+            parserStat={sampleAt(statsBySlot.get(p.player_slot), parserSec)}
+            xpTable={xpTable}
             scale={scale}
             color={colorMap.get(p.player_slot) ?? '#fff'}
             shown={visible.has(p.player_slot)}
@@ -81,6 +89,8 @@ function PlayerCard({
   currentSec,
   hasTimeData,
   duration,
+  parserStat,
+  xpTable,
   scale,
   color,
   shown,
@@ -92,14 +102,27 @@ function PlayerCard({
   currentSec: number
   hasTimeData: boolean
   duration: number
+  /** [second, level, xp, gold] from the parser at the slider's second, when the match has it. */
+  parserStat: [number, number, number, number] | null
+  xpTable: number[] | undefined
   scale: number
   color: string
   shown: boolean
   onToggle: () => void
 }) {
   const minute = Math.floor(currentSec / 60)
-  const gold = hasTimeData ? statAt(player.gold_t, minute) : player.gold
-  const xp = hasTimeData ? statAt(player.xp_t, minute) : null
+  // Net worth from OpenDota per minute, smoothed; unspent gold only exists in the parser's stats.
+  const smoothedNw = interpolateAt(player.networth_t ?? player.gold_t, currentSec)
+  const netWorth =
+    !hasTimeData || currentSec >= duration ? player.net_worth : smoothedNw !== null ? Math.round(smoothedNw) : null
+  const gold = parserStat ? parserStat[3] : null
+  // Level: exact from the parser; else from OpenDota's XP per minute; else the final level.
+  const xp = parserStat ? parserStat[2] : hasTimeData ? interpolateAt(player.xp_t, currentSec) : null
+  const lvl =
+    xp !== null && xpTable
+      ? levelFromXp(xp, xpTable)
+      : { level: parserStat ? parserStat[1] : player.level, progress: null as number | null }
+  const level = parserStat ? parserStat[1] : lvl.level
   const lh = hasTimeData ? statAt(player.lh_t, minute) : player.last_hits
   const inv = estimateInventory({
     purchaseLog: player.purchase_log,
@@ -130,7 +153,7 @@ function PlayerCard({
       style={{ borderLeft: `3px solid ${color}`, padding: `${px(10)}px ${px(12)}px`, gap: px(8) }}
     >
       <div className="flex items-center w-full" style={{ gap: px(10) }}>
-        <HeroIcon hero={hero} size={px(36)} className="shrink-0" />
+        <LevelPortrait hero={hero} size={px(36)} level={level} progress={lvl.progress} scale={scale} exact={!!parserStat} />
         <div className="min-w-0 flex-1">
           <div className="text-white font-medium truncate" style={{ fontSize: px(14) }}>{heroName}</div>
           <div className="text-gray-500 truncate" style={{ fontSize: px(12) }}>
@@ -147,8 +170,8 @@ function PlayerCard({
       </div>
 
       <div className="flex font-mono" style={{ fontSize: px(12), gap: px(16) }}>
-        <Stat label="Gold" value={gold !== null ? formatGold(gold) : '—'} color="text-yellow-400" />
-        {xp !== null && <Stat label="XP" value={formatGold(xp)} color="text-cyan-400" />}
+        {gold !== null && <Stat label="Gold" value={formatGold(gold)} color="text-yellow-400" />}
+        <Stat label="NW" value={netWorth !== null ? formatGold(netWorth) : '—'} color="text-amber-200" />
         <Stat label="LH" value={lh !== null ? String(lh) : '—'} color="text-gray-300" />
         {!inv.exact && (
           <span
@@ -232,6 +255,48 @@ function Stat({ label, value, color }: { label: string; value: string; color: st
     <div>
       <span className="text-gray-600 mr-1">{label}</span>
       <span className={color}>{value}</span>
+    </div>
+  )
+}
+
+/** Hero portrait with a level badge in its corner and a bar under it filling toward the next level. */
+function LevelPortrait({
+  hero,
+  size,
+  level,
+  progress,
+  scale,
+  exact,
+}: {
+  hero: Hero | undefined
+  size: number
+  level: number
+  progress: number | null
+  scale: number
+  exact: boolean
+}) {
+  const badge = Math.round(16 * scale)
+  return (
+    <div className="shrink-0 flex flex-col" style={{ width: size, gap: Math.round(3 * scale) }}>
+      <div className="relative" style={{ width: size, height: size }}>
+        <HeroIcon hero={hero} size={size} />
+        <span
+          className="absolute flex items-center justify-center rounded-full bg-gray-950 text-white font-semibold ring-1 ring-gray-600"
+          style={{ width: badge, height: badge, right: -badge / 3, bottom: -badge / 3, fontSize: Math.round(10 * scale) }}
+          title={exact ? `Level ${level}` : `Level ${level} (from XP per minute: may be up to a minute late)`}
+        >
+          {level}
+        </span>
+      </div>
+      {progress !== null && (
+        <div
+          className="rounded-full bg-gray-800 overflow-hidden"
+          style={{ height: Math.max(2, Math.round(3 * scale)) }}
+          title={`${Math.round(progress * 100)}% to level ${level + 1}`}
+        >
+          <div className="h-full bg-cyan-400" style={{ width: `${progress * 100}%` }} />
+        </div>
+      )}
     </div>
   )
 }

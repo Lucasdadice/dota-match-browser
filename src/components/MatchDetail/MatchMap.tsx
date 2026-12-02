@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createWheelStepper } from '../../utils/wheelStep'
 import type { Hero, Match } from '../../api/types'
 import { HeroIcon } from '../common/HeroIcon'
-import { coordToSvg, lanePostToHeatPoints } from '../../utils/mapCoords'
+import { coordToSvg, lanePostToHeatPoints, mapImageForPatch } from '../../utils/mapCoords'
 import { formatTime, isRadiant } from '../../utils/formatters'
 import { isParserConfigured, useMatchPositions, useServerCachedPositions, type Positions } from '../../hooks/useMatchPositions'
 import { useSquareSize } from '../../hooks/useSquareSize'
@@ -75,10 +75,11 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   }, [positions])
   const showLive = liveEnabled && !!livePositionsByPlayerId
   const parserConfigured = isParserConfigured()
-  const iconSize = Math.max(18, Math.round(size / 17))
+  const iconSize = Math.max(16, Math.round(size / 21))
+  const mapImage = mapImageForPatch(match.patch)
 
   return (
-    <div className="flex flex-col h-full min-h-0 gap-3">
+    <div className="flex flex-col h-full min-h-0 gap-2">
       {/* Map: the box takes all free space, the map is the largest square that fits */}
       <div ref={boxRef} className="aspect-square max-h-[85vh] xl:aspect-auto xl:max-h-none xl:flex-1 xl:min-h-0 flex items-center justify-center">
         {size > 0 && (
@@ -87,12 +88,20 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             style={{ width: size, height: size }}
           >
             <img
-              src="https://www.opendota.com/assets/images/dota2/map/detailed_740.jpg"
-              alt="Dota 2 minimap (7.40)"
+              src={mapImage.src}
+              alt={`Dota 2 map (${mapImage.name})`}
               width={size}
               height={size}
               className="block"
             />
+            <a
+              href="https://github.com/sikleq/Oldgrowth"
+              target="_blank"
+              rel="noreferrer"
+              className="absolute bottom-1 right-2 z-10 text-[10px] text-white/40 hover:text-white/80"
+            >
+              {mapImage.name} map: Oldgrowth · © Valve
+            </a>
             {playersWithPos.length === 0 && !showLive && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-gray-400 text-sm text-center px-6">
                 No position data.<br />Match may not be parsed by OpenDota.
@@ -249,11 +258,29 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
       <div
         ref={sliderPanelRef}
         title="Scroll to move one second at a time"
-        className="shrink-0 w-full mx-auto bg-gray-900/80 border border-gray-800 rounded-xl px-4 py-3"
+        className="shrink-0 w-full mx-auto bg-gray-900/80 border border-gray-800 rounded-xl px-4 py-2"
         style={size > 0 ? { maxWidth: size } : undefined}
       >
         <div className="flex items-center gap-3">
-          <span className="text-yellow-400 font-mono text-sm w-14 text-right">{formatTime(currentSec)}</span>
+          {parserConfigured && (
+            <button
+              onClick={() => setLiveEnabled(!liveEnabled)}
+              disabled={positionsQuery.isLoading}
+              title={
+                showLive
+                  ? `Parsed from replay · ${positions?.players.length ?? 0} heroes`
+                  : playersWithPos.length > 0
+                    ? 'Showing the heatmap: full-game movement, not time-specific.'
+                    : undefined
+              }
+              className={`shrink-0 px-3 py-1 rounded text-xs font-medium transition-colors disabled:opacity-50 ${
+                showLive ? 'bg-indigo-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+              }`}
+            >
+              {showLive ? '● Live' : 'Live positions'}
+            </button>
+          )}
+          <span className="text-yellow-400 font-mono text-sm w-12 text-right">{formatTime(currentSec)}</span>
           <input
             type="range"
             min={0}
@@ -264,27 +291,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             aria-label="Match time"
             className="flex-1 accent-indigo-500"
           />
-          <span className="text-gray-500 font-mono text-sm w-14">{formatTime(match.duration)}</span>
-        </div>
-        <div className="flex items-center gap-3 mt-2 text-xs">
-          {parserConfigured && (
-            <button
-              onClick={() => setLiveEnabled(!liveEnabled)}
-              disabled={positionsQuery.isLoading}
-              className={`px-3 py-1 rounded font-medium transition-colors disabled:opacity-50 ${
-                showLive ? 'bg-indigo-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
-              }`}
-            >
-              {showLive ? '● Live positions' : 'Enable live positions'}
-            </button>
-          )}
-          <span className="text-gray-600">
-            {showLive
-              ? `Parsed from replay · ${positions?.players.length ?? 0} heroes · drag the slider to move them`
-              : playersWithPos.length > 0
-                ? 'Heatmap shows full-game movement, not time-specific.'
-                : ''}
-          </span>
+          <span className="text-gray-500 font-mono text-sm w-12">{formatTime(match.duration)}</span>
         </div>
       </div>
     </div>

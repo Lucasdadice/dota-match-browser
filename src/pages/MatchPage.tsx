@@ -120,8 +120,8 @@ function MatchView({
       </header>
 
       {/* At xl the map column is as wide as the height allows (viewport minus header, padding and
-          slider block: ~10.5rem), and the sidebars share whatever width is left. */}
-      <main className="flex-1 min-h-0 grid gap-4 p-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(260px,1fr)_min(calc(100dvh-10.5rem),calc(100vw-520px-4rem))_minmax(260px,1fr)]">
+          slider block: ~7.75rem), and the sidebars share whatever width is left. */}
+      <main className="flex-1 min-h-0 grid gap-3 p-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(260px,1fr)_min(calc(100dvh-7.75rem),calc(100vw-520px-3rem))_minmax(260px,1fr)]">
         <div className="sm:col-span-2 xl:col-span-1 xl:col-start-2 xl:row-start-1 min-h-0">
           <MatchMap
             match={match}

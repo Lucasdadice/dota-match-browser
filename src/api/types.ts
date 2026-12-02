@@ -6,6 +6,8 @@ export interface RecentMatch {
   start_time: number
   duration: number
   game_mode: number
+  /** OpenDota patch id (61 = 7.42) */
+  patch?: number
   lobby_type: number
   kills: number
   deaths: number
@@ -141,6 +143,8 @@ export interface Match {
   start_time: number
   duration: number
   game_mode: number
+  /** OpenDota patch id (61 = 7.42) */
+  patch?: number
   lobby_type: number
   radiant_win: boolean
   radiant_score: number

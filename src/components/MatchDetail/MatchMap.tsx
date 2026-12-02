@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import type { Hero, Match } from '../../api/types'
 import { HeroIcon } from '../common/HeroIcon'
 import { coordToSvg, lanePostToHeatPoints } from '../../utils/mapCoords'
-import { formatTime } from '../../utils/formatters'
+import { formatTime, isRadiant } from '../../utils/formatters'
 import { isParserConfigured, useMatchPositions, useServerCachedPositions, type Positions } from '../../hooks/useMatchPositions'
 import { useSquareSize } from '../../hooks/useSquareSize'
+import { healthAt } from '../../utils/health'
 
 /** The size every overlay used to be drawn at; overlay sizes scale from it. */
 const BASE_SIZE = 520
@@ -131,6 +132,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
                     const pt = positionAt(data.positions, currentSec)
                     if (!pt) return null
                     const color = colorMap.get(player.player_slot) ?? '#fff'
+                    const hp = healthAt(data.health, currentSec)
                     return (
                       <div
                         key={player.player_slot}
@@ -151,6 +153,14 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
                         >
                           <HeroIcon hero={heroMap?.get(player.hero_id)} size={iconSize} />
                         </div>
+                        {hp !== null && (
+                          <HealthBar
+                            fraction={hp}
+                            width={iconSize + 4}
+                            height={Math.max(3, Math.round(iconSize / 7))}
+                            fill={isRadiant(player.player_slot) ? '#22c55e' : '#ef4444'}
+                          />
+                        )}
                       </div>
                     )
                   })}
@@ -259,5 +269,22 @@ function HeroHeatLayer({
         />
       ))}
     </g>
+  )
+}
+
+/** Sits just above the hero icon (outside its 2px ring), so the icon stays centred on the hero. */
+function HealthBar({ fraction, width, height, fill }: { fraction: number; width: number; height: number; fill: string }) {
+  return (
+    <div
+      role="meter"
+      aria-label="Health"
+      aria-valuenow={Math.round(fraction * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className="absolute left-1/2 -translate-x-1/2 rounded-sm overflow-hidden bg-black/75 ring-1 ring-black"
+      style={{ width, height, bottom: `calc(100% + 4px)` }}
+    >
+      <div className="h-full" style={{ width: `${fraction * 100}%`, background: fill }} />
+    </div>
   )
 }

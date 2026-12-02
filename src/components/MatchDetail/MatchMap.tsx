@@ -75,7 +75,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   }, [positions])
   const showLive = liveEnabled && !!livePositionsByPlayerId
   const parserConfigured = isParserConfigured()
-  const iconSize = Math.max(16, Math.round(size / 21))
+  const iconSize = Math.max(8, Math.round(size / 42))
   const mapImage = mapImageForPatch(match.patch)
 
   return (

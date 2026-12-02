@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 
 const PARSER_URL = import.meta.env.VITE_PARSER_URL as string | undefined
 
@@ -93,4 +93,12 @@ export function useServerCachedPositions(matchId: string | undefined): boolean {
 
 export function isParserConfigured() {
   return !!PARSER_URL
+}
+
+/**
+ * The positions already loaded for this match (by the map's live mode or the cache probe),
+ * without ever starting a fetch or a parse itself.
+ */
+export function useLoadedPositions(matchId: string | undefined): Positions | undefined {
+  return useQuery<Positions>({ queryKey: ['positions', matchId], queryFn: skipToken }).data
 }

@@ -3,6 +3,7 @@ import { HeroIcon } from '../common/HeroIcon'
 import { ItemIcon } from '../common/ItemIcon'
 import { formatGold, isRadiant } from '../../utils/formatters'
 import { statAt } from '../../utils/matchTime'
+import { kdaAt } from '../../utils/kda'
 import { estimateInventory } from '../../utils/inventory'
 import { useElementSize } from '../../hooks/useElementSize'
 
@@ -113,6 +114,7 @@ function PlayerCard({
     itemMap,
   })
   const heroName = hero?.localized_name ?? `Hero ${player.hero_id}`
+  const kda = kdaAt(player, currentSec)
   const px = (n: number) => Math.round(n * scale)
   const itemSize = px(32)
 
@@ -135,12 +137,12 @@ function PlayerCard({
             {player.personaname ?? player.name ?? 'Anonymous'}
           </div>
         </div>
-        <div className="font-mono shrink-0" style={{ fontSize: px(14) }} title="Kills / deaths / assists (final)">
-          <span className="text-emerald-400">{player.kills}</span>
+        <div className="font-mono shrink-0" style={{ fontSize: px(14) }} title="Kills / deaths / assists at this time">
+          <span className="text-emerald-400">{kda.kills}</span>
           <span className="text-gray-600">/</span>
-          <span className="text-red-400">{player.deaths}</span>
+          <span className="text-red-400">{kda.deaths}</span>
           <span className="text-gray-600">/</span>
-          <span className="text-gray-300">{player.assists}</span>
+          <span className="text-gray-300">{kda.assists}</span>
         </div>
       </div>
 

@@ -116,6 +116,7 @@ export interface MatchPlayer {
   backpack_1: number
   backpack_2: number
   item_neutral: number
+  neutral_item_history?: { time: number; item_neutral: string }[]
   purchase_log?: PurchaseLogEntry[]
   kills_log?: KillLogEntry[]
   buyback_log?: BuybackLogEntry[]

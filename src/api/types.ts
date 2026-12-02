@@ -179,3 +179,30 @@ export interface Item {
   components?: string[] | null
   created?: boolean
 }
+
+// OpenDota /players/{id}/peers: everyone the player has played with.
+export interface Peer {
+  account_id: number
+  personaname: string | null
+  avatar: string | null
+  with_games: number
+  last_played: number
+}
+
+// From our own /api functions (Steam sign-in).
+export interface Me {
+  steamId: string
+  accountId: number
+  name: string | null
+  avatar: string | null
+}
+
+export interface SteamFriend {
+  steamId: string
+  accountId: number
+  name: string | null
+  avatar: string | null
+  friendSince: number
+}
+
+export type FriendsResponse = { status: 'ok'; friends: SteamFriend[] } | { status: 'private' }

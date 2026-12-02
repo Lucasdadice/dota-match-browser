@@ -1,4 +1,4 @@
-import type { Hero, Item, Match, RecentMatch } from './types'
+import type { Hero, Item, Match, Peer, RecentMatch } from './types'
 
 const BASE = 'https://api.opendota.com/api'
 
@@ -12,8 +12,15 @@ export const api = {
   recentMatches: (accountId: string) =>
     get<RecentMatch[]>(`/players/${accountId}/recentMatches`),
 
-  matches: (accountId: string, limit = 50) =>
-    get<RecentMatch[]>(`/players/${accountId}/matches?limit=${limit}`),
+  // includedAccountId narrows to matches that player was also in.
+  matches: (accountId: string, limit = 50, includedAccountId?: string) =>
+    get<RecentMatch[]>(
+      `/players/${accountId}/matches?limit=${limit}` +
+        (includedAccountId ? `&included_account_id=${includedAccountId}` : ''),
+    ),
+
+  peers: (accountId: string) =>
+    get<Peer[]>(`/players/${accountId}/peers`),
 
   matchDetail: (matchId: number | string) =>
     get<Match>(`/matches/${matchId}`),

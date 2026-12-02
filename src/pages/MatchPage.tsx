@@ -1,30 +1,18 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { GoldChart } from '../components/MatchDetail/GoldChart'
-import { ItemTimeline } from '../components/MatchDetail/ItemTimeline'
-import { EventTimeline } from '../components/MatchDetail/EventTimeline'
-import { MapHeatmap } from '../components/MatchDetail/MapHeatmap'
-import { Scoreboard } from '../components/MatchDetail/Scoreboard'
+import type { Hero, Item, Match } from '../api/types'
+import { MatchMap } from '../components/MatchDetail/MatchMap'
+import { TeamSidebar } from '../components/MatchDetail/TeamSidebar'
 import { useMatchDetail } from '../hooks/useMatchDetail'
 import { useHeroes, useItems } from '../hooks/useConstants'
 import { formatDate, formatDuration } from '../utils/formatters'
-
-type Panel = 'scoreboard' | 'gold' | 'items' | 'events' | 'map'
-
-const PANELS: { key: Panel; label: string }[] = [
-  { key: 'scoreboard', label: 'Scoreboard' },
-  { key: 'gold', label: 'Gold & XP' },
-  { key: 'items', label: 'Items' },
-  { key: 'events', label: 'Events' },
-  { key: 'map', label: 'Map' },
-]
+import { buildColorMap } from '../utils/teamColors'
 
 export function MatchPage() {
   const { matchId } = useParams<{ matchId: string }>()
   const { data: match, isLoading, error } = useMatchDetail(matchId)
   const { data: heroMap } = useHeroes()
   const { data: itemMap } = useItems()
-  const [panel, setPanel] = useState<Panel>('scoreboard')
 
   if (isLoading) {
     return (
@@ -50,85 +38,75 @@ export function MatchPage() {
     )
   }
 
-  const radiantScore = match.radiant_score ?? match.players.filter((p) => p.player_slot < 128 && p.kills > 0).reduce((s, p) => s + p.kills, 0)
-  const direScore = match.dire_score ?? match.players.filter((p) => p.player_slot >= 128).reduce((s, p) => s + p.kills, 0)
+  // keyed so slider and hero toggles reset when navigating to another match
+  return <MatchView key={match.match_id} match={match} heroMap={heroMap} itemMap={itemMap} />
+}
+
+function MatchView({
+  match,
+  heroMap,
+  itemMap,
+}: {
+  match: Match
+  heroMap: Map<number, Hero> | undefined
+  itemMap: Map<string, Item> | undefined
+}) {
+  const [currentSec, setCurrentSec] = useState(match.duration)
+  const [visible, setVisible] = useState<Set<number>>(() => new Set(match.players.map((p) => p.player_slot)))
+  const colorMap = useMemo(() => buildColorMap(match), [match])
+
+  const toggle = (slot: number) =>
+    setVisible((prev) => {
+      const next = new Set(prev)
+      if (next.has(slot)) next.delete(slot)
+      else next.add(slot)
+      return next
+    })
+
+  const sidebar = (team: 'radiant' | 'dire') => (
+    <TeamSidebar
+      team={team}
+      match={match}
+      heroMap={heroMap}
+      itemMap={itemMap}
+      currentSec={currentSec}
+      visible={visible}
+      onToggle={toggle}
+      colorMap={colorMap}
+    />
+  )
 
   return (
-    <div className="min-h-screen bg-gray-950">
-      <div className="max-w-5xl mx-auto px-4 py-6">
-        <div className="flex items-center gap-3 mb-6">
-          <Link to="/" className="text-gray-500 hover:text-gray-300 transition-colors text-sm">
-            ← Back
-          </Link>
-          <div className="flex-1" />
-          <div className="text-gray-500 text-sm">{formatDate(match.start_time)} · {formatDuration(match.duration)}</div>
+    <div className="bg-gray-950 min-h-screen xl:h-screen flex flex-col">
+      <header className="shrink-0 flex items-center gap-4 px-4 py-2 border-b border-gray-900 text-sm">
+        <Link to="/" className="text-gray-500 hover:text-gray-300 transition-colors">← Back</Link>
+        <div className="flex-1 flex items-center justify-center gap-3">
+          <span className={match.radiant_win ? 'text-emerald-400 font-semibold' : 'text-gray-500'}>Radiant</span>
+          <span className="font-mono text-white text-lg">
+            {match.radiant_score} <span className="text-gray-600">–</span> {match.dire_score}
+          </span>
+          <span className={!match.radiant_win ? 'text-red-400 font-semibold' : 'text-gray-500'}>Dire</span>
         </div>
+        <div className="text-gray-500 text-xs text-right">
+          {formatDate(match.start_time)} · {formatDuration(match.duration)}
+          <span className="hidden sm:inline text-gray-700"> · #{match.match_id}</span>
+        </div>
+      </header>
 
-        <div className="bg-gray-900 rounded-xl border border-gray-800 mb-6 px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="text-center">
-              <div className={`text-2xl font-bold ${match.radiant_win ? 'text-emerald-400' : 'text-gray-500'}`}>
-                Radiant {match.radiant_win ? '✓' : '✗'}
-              </div>
-              <div className="text-3xl font-mono text-white mt-1">{radiantScore}</div>
-            </div>
-            <div className="text-center">
-              <div className="text-gray-600 text-sm">Match #{matchId}</div>
-              <div className="text-gray-400 text-xs mt-1">{formatDuration(match.duration)}</div>
-            </div>
-            <div className="text-center">
-              <div className={`text-2xl font-bold ${!match.radiant_win ? 'text-red-400' : 'text-gray-500'}`}>
-                Dire {!match.radiant_win ? '✓' : '✗'}
-              </div>
-              <div className="text-3xl font-mono text-white mt-1">{direScore}</div>
-            </div>
-          </div>
+      <main className="flex-1 min-h-0 grid gap-4 p-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(260px,340px)_1fr_minmax(260px,340px)]">
+        <div className="sm:col-span-2 xl:col-span-1 xl:col-start-2 xl:row-start-1 min-h-0">
+          <MatchMap
+            match={match}
+            heroMap={heroMap}
+            currentSec={currentSec}
+            onSeek={setCurrentSec}
+            visible={visible}
+            colorMap={colorMap}
+          />
         </div>
-
-        <div className="flex gap-1 mb-4 overflow-x-auto pb-1">
-          {PANELS.map(({ key, label }) => (
-            <button
-              key={key}
-              onClick={() => setPanel(key)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-                panel === key
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="bg-gray-900 rounded-xl border border-gray-800 p-4 md:p-6">
-          {panel === 'scoreboard' && (
-            <Scoreboard match={match} heroMap={heroMap} itemMap={itemMap} />
-          )}
-          {panel === 'gold' && (
-            <GoldChart match={match} heroMap={heroMap} />
-          )}
-          {panel === 'items' && (
-            <div>
-              <div className="text-xs text-gray-500 mb-4 uppercase tracking-wider">
-                Item purchases over time (consumables hidden)
-              </div>
-              <ItemTimeline match={match} heroMap={heroMap} itemMap={itemMap} />
-            </div>
-          )}
-          {panel === 'events' && (
-            <div>
-              <div className="text-xs text-gray-500 mb-4 uppercase tracking-wider">
-                Match events timeline
-              </div>
-              <EventTimeline match={match} heroMap={heroMap} />
-            </div>
-          )}
-          {panel === 'map' && (
-            <MapHeatmap match={match} heroMap={heroMap} itemMap={itemMap} />
-          )}
-        </div>
-      </div>
+        <div className="xl:col-start-1 xl:row-start-1 min-h-0">{sidebar('radiant')}</div>
+        <div className="xl:col-start-3 xl:row-start-1 min-h-0">{sidebar('dire')}</div>
+      </main>
     </div>
   )
 }

@@ -1,0 +1,263 @@
+import { useMemo, useState } from 'react'
+import type { Hero, Match } from '../../api/types'
+import { HeroIcon } from '../common/HeroIcon'
+import { coordToSvg, lanePostToHeatPoints } from '../../utils/mapCoords'
+import { formatTime } from '../../utils/formatters'
+import { isParserConfigured, useMatchPositions, useServerCachedPositions, type Positions } from '../../hooks/useMatchPositions'
+import { useSquareSize } from '../../hooks/useSquareSize'
+
+/** The size every overlay used to be drawn at; overlay sizes scale from it. */
+const BASE_SIZE = 520
+
+function slotToParserPlayerId(slot: number): number {
+  return slot < 128 ? slot : slot - 128 + 5
+}
+
+function positionAt(positions: Array<[number, number, number]>, second: number): [number, number] | null {
+  if (positions.length === 0) return null
+  const idx = Math.min(Math.max(0, Math.floor(second)), positions.length - 1)
+  const p = positions[idx]
+  return [p[1], p[2]]
+}
+
+interface Props {
+  match: Match
+  heroMap: Map<number, Hero> | undefined
+  currentSec: number
+  onSeek: (sec: number) => void
+  visible: Set<number>
+  colorMap: Map<number, string>
+}
+
+export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap }: Props) {
+  const [boxRef, size] = useSquareSize()
+  const scale = size / BASE_SIZE
+
+  // null = no click yet: live mode is on exactly when the parser already has this match cached
+  const [liveChoice, setLiveEnabled] = useState<boolean | null>(null)
+  const cachedOnServer = useServerCachedPositions(String(match.match_id))
+  const liveEnabled = liveChoice ?? cachedOnServer
+
+  const playersWithPos = match.players.filter((p) => p.lane_pos)
+  const positionsQuery = useMatchPositions(String(match.match_id), liveEnabled)
+  const positions = positionsQuery.data
+  const livePositionsByPlayerId = useMemo(() => {
+    if (!positions) return null
+    const map = new Map<number, Positions['players'][number]>()
+    for (const p of positions.players) map.set(p.playerId, p)
+    return map
+  }, [positions])
+  const showLive = liveEnabled && !!livePositionsByPlayerId
+  const parserConfigured = isParserConfigured()
+  const iconSize = Math.max(18, Math.round(size / 17))
+
+  return (
+    <div className="flex flex-col h-full min-h-0 gap-3">
+      {/* Map: the box takes all free space, the map is the largest square that fits */}
+      <div ref={boxRef} className="aspect-square max-h-[85vh] xl:aspect-auto xl:max-h-none xl:flex-1 xl:min-h-0 flex items-center justify-center">
+        {size > 0 && (
+          <div
+            className="relative rounded-lg overflow-hidden border border-gray-800 shadow-2xl shadow-black/50"
+            style={{ width: size, height: size }}
+          >
+            <img
+              src="https://www.opendota.com/assets/images/dota2/map/detailed_740.jpg"
+              alt="Dota 2 minimap (7.40)"
+              width={size}
+              height={size}
+              className="block"
+            />
+            {playersWithPos.length === 0 && !showLive && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-gray-400 text-sm text-center px-6">
+                No position data.<br />Match may not be parsed by OpenDota.
+              </div>
+            )}
+
+            {/* Heatmap overlay (aggregate mode) */}
+            {!showLive && playersWithPos.length > 0 && (
+              <svg className="absolute inset-0 pointer-events-none" width={size} height={size}>
+                {match.players
+                  .filter((p) => p.lane_pos && visible.has(p.player_slot))
+                  .map((player) => (
+                    <HeroHeatLayer
+                      key={player.player_slot}
+                      lanePos={player.lane_pos!}
+                      color={colorMap.get(player.player_slot) ?? '#fff'}
+                      mapSize={size}
+                    />
+                  ))}
+              </svg>
+            )}
+
+            {/* Buildings overlay (live mode), hidden once destroyed */}
+            {showLive && positions?.buildings && positions.buildings.length > 0 && (
+              <svg className="absolute inset-0 pointer-events-none" width={size} height={size}>
+                {positions.buildings
+                  .filter((b) => b.destroyedAt == null || currentSec < b.destroyedAt)
+                  .map((b, i) => {
+                    const cx = coordToSvg(b.x, 'x', size)
+                    const cy = coordToSvg(b.y, 'y', size)
+                    const color = b.team === 2 ? '#10b981' : '#ef4444'
+                    if (b.type === 'tower') {
+                      return (
+                        <circle key={i} cx={cx} cy={cy} r={4.5 * scale} fill={color} stroke="#0f172a" strokeWidth={1.5} />
+                      )
+                    }
+                    const half = 4 * scale
+                    return (
+                      <rect
+                        key={i}
+                        x={cx - half}
+                        y={cy - half}
+                        width={half * 2}
+                        height={half * 2}
+                        fill={color}
+                        stroke="#0f172a"
+                        strokeWidth={1.5}
+                      />
+                    )
+                  })}
+              </svg>
+            )}
+
+            {/* Live hero icons overlay (live mode) */}
+            {showLive && (
+              <div className="absolute inset-0 pointer-events-none">
+                {match.players
+                  .filter((p) => visible.has(p.player_slot))
+                  .map((player) => {
+                    const data = livePositionsByPlayerId!.get(slotToParserPlayerId(player.player_slot))
+                    if (!data) return null
+                    const pt = positionAt(data.positions, currentSec)
+                    if (!pt) return null
+                    const color = colorMap.get(player.player_slot) ?? '#fff'
+                    return (
+                      <div
+                        key={player.player_slot}
+                        className="absolute transition-[left,top] duration-100 ease-linear"
+                        style={{
+                          left: coordToSvg(pt[0], 'x', size),
+                          top: coordToSvg(pt[1], 'y', size),
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                      >
+                        <div
+                          className="rounded-md overflow-hidden"
+                          style={{
+                            width: iconSize,
+                            height: iconSize,
+                            boxShadow: `0 0 0 2px ${color}, 0 2px 6px rgba(0,0,0,0.6)`,
+                          }}
+                        >
+                          <HeroIcon hero={heroMap?.get(player.hero_id)} size={iconSize} />
+                        </div>
+                      </div>
+                    )
+                  })}
+              </div>
+            )}
+
+            {liveEnabled && positionsQuery.isLoading && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-gray-200 text-sm text-center px-6">
+                <div>
+                  <div className="animate-pulse text-2xl mb-2">⟳</div>
+                  Fetching replay &amp; parsing positions…<br />
+                  <span className="text-xs text-gray-400">First time per match: ~15-20s. Cached after that.</span>
+                </div>
+              </div>
+            )}
+            {liveEnabled && positionsQuery.isError && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-red-300 text-sm text-center px-6">
+                <div>
+                  <div className="font-medium mb-1">
+                    {(positionsQuery.error as Error & { code?: string }).code === 'replay_unavailable'
+                      ? 'Replay no longer on Valve servers'
+                      : 'Parser failed'}
+                  </div>
+                  <div className="text-xs text-red-400/80">
+                    {(positionsQuery.error as Error & { code?: string }).code === 'replay_unavailable'
+                      ? 'Valve expires replays ~2 weeks after the match. Heatmap is still available.'
+                      : String((positionsQuery.error as Error).message)}
+                  </div>
+                  <button onClick={() => setLiveEnabled(false)} className="mt-2 text-xs text-indigo-400 hover:text-indigo-300 underline">
+                    Back to heatmap
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Time slider + mode */}
+      <div
+        className="shrink-0 w-full mx-auto bg-gray-900/80 border border-gray-800 rounded-xl px-4 py-3"
+        style={size > 0 ? { maxWidth: size } : undefined}
+      >
+        <div className="flex items-center gap-3">
+          <span className="text-yellow-400 font-mono text-sm w-14 text-right">{formatTime(currentSec)}</span>
+          <input
+            type="range"
+            min={0}
+            max={match.duration}
+            step={1}
+            value={currentSec}
+            onChange={(e) => onSeek(Number(e.target.value))}
+            aria-label="Match time"
+            className="flex-1 accent-indigo-500"
+          />
+          <span className="text-gray-500 font-mono text-sm w-14">{formatTime(match.duration)}</span>
+        </div>
+        <div className="flex items-center gap-3 mt-2 text-xs">
+          {parserConfigured && (
+            <button
+              onClick={() => setLiveEnabled(!liveEnabled)}
+              disabled={positionsQuery.isLoading}
+              className={`px-3 py-1 rounded font-medium transition-colors disabled:opacity-50 ${
+                showLive ? 'bg-indigo-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+              }`}
+            >
+              {showLive ? '● Live positions' : 'Enable live positions'}
+            </button>
+          )}
+          <span className="text-gray-600">
+            {showLive
+              ? `Parsed from replay · ${positions?.players.length ?? 0} heroes · drag the slider to move them`
+              : playersWithPos.length > 0
+                ? 'Heatmap shows full-game movement, not time-specific.'
+                : ''}
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function HeroHeatLayer({
+  lanePos,
+  color,
+  mapSize,
+}: {
+  lanePos: Record<string, Record<string, number>>
+  color: string
+  mapSize: number
+}) {
+  const points = useMemo(() => lanePostToHeatPoints(lanePos), [lanePos])
+  const maxCount = useMemo(() => Math.max(...points.map((p) => p.count), 1), [points])
+  const r = (3.5 * mapSize) / BASE_SIZE
+
+  return (
+    <g>
+      {points.map((pt, i) => (
+        <circle
+          key={i}
+          cx={coordToSvg(pt.x, 'x', mapSize)}
+          cy={coordToSvg(pt.y, 'y', mapSize)}
+          r={r}
+          fill={color}
+          fillOpacity={Math.max(0.04, Math.min(pt.count / maxCount, 0.85))}
+        />
+      ))}
+    </g>
+  )
+}

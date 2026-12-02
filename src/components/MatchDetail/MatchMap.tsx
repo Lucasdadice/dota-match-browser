@@ -6,6 +6,7 @@ import { formatTime, isRadiant } from '../../utils/formatters'
 import { isParserConfigured, useMatchPositions, useServerCachedPositions, type Positions } from '../../hooks/useMatchPositions'
 import { useSquareSize } from '../../hooks/useSquareSize'
 import { healthAt } from '../../utils/health'
+import { deathAt, FOUNTAIN } from '../../utils/death'
 
 /** The size every overlay used to be drawn at; overlay sizes scale from it. */
 const BASE_SIZE = 520
@@ -122,37 +123,57 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             )}
 
             {/* Live hero icons overlay (live mode) */}
-            {showLive && (
+            {showLive && (() => {
+              // Dead heroes wait at their fountain, side by side (toward the map's middle).
+              const deadCount = { radiant: 0, dire: 0 }
+              return (
               <div className="absolute inset-0 pointer-events-none">
                 {match.players
                   .filter((p) => visible.has(p.player_slot))
+                  .sort((a, b) => a.player_slot - b.player_slot)
                   .map((player) => {
                     const data = livePositionsByPlayerId!.get(slotToParserPlayerId(player.player_slot))
                     if (!data) return null
                     const pt = positionAt(data.positions, currentSec)
                     if (!pt) return null
                     const color = colorMap.get(player.player_slot) ?? '#fff'
-                    const hp = healthAt(data.health, currentSec)
+                    const team = isRadiant(player.player_slot) ? 'radiant' : 'dire'
+                    const dead = deathAt(data.health, currentSec)
+                    const hp = dead ? null : healthAt(data.health, currentSec)
+                    let left = coordToSvg(pt[0], 'x', size)
+                    let top = coordToSvg(pt[1], 'y', size)
+                    if (dead) {
+                      const n = deadCount[team]++
+                      const step = iconSize * 0.85 * (team === 'radiant' ? 1 : -1)
+                      left = coordToSvg(FOUNTAIN[team][0], 'x', size) + n * step
+                      top = coordToSvg(FOUNTAIN[team][1], 'y', size)
+                    }
                     return (
                       <div
                         key={player.player_slot}
                         className="absolute transition-[left,top] duration-100 ease-linear"
-                        style={{
-                          left: coordToSvg(pt[0], 'x', size),
-                          top: coordToSvg(pt[1], 'y', size),
-                          transform: 'translate(-50%, -50%)',
-                        }}
+                        style={{ left, top, transform: 'translate(-50%, -50%)', zIndex: dead ? 0 : 1 }}
                       >
                         <div
-                          className="rounded-md overflow-hidden"
+                          className="relative rounded-md overflow-hidden"
                           style={{
                             width: iconSize,
                             height: iconSize,
-                            boxShadow: `0 0 0 2px ${color}, 0 2px 6px rgba(0,0,0,0.6)`,
+                            boxShadow: `0 0 0 2px ${dead ? '#4b5563' : color}, 0 2px 6px rgba(0,0,0,0.6)`,
+                            filter: dead ? 'grayscale(1) brightness(0.55)' : undefined,
                           }}
                         >
                           <HeroIcon hero={heroMap?.get(player.hero_id)} size={iconSize} />
                         </div>
+                        {dead && (
+                          <span
+                            className="absolute inset-0 flex items-center justify-center font-bold text-white"
+                            style={{ fontSize: Math.round(iconSize * 0.5), textShadow: '0 1px 3px #000, 0 0 2px #000' }}
+                            aria-label={dead.respawnIn !== null ? `Dead, respawns in ${dead.respawnIn}s` : 'Dead'}
+                          >
+                            {dead.respawnIn ?? '✕'}
+                          </span>
+                        )}
                         {hp !== null && (
                           <HealthBar
                             fraction={hp}
@@ -165,7 +186,8 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
                     )
                   })}
               </div>
-            )}
+              )
+            })()}
 
             {liveEnabled && positionsQuery.isLoading && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-gray-200 text-sm text-center px-6">

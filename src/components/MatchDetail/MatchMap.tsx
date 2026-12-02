@@ -190,7 +190,10 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
       </div>
 
       {/* Time slider + mode */}
-      <div className="shrink-0 bg-gray-900/80 border border-gray-800 rounded-xl px-4 py-3">
+      <div
+        className="shrink-0 w-full mx-auto bg-gray-900/80 border border-gray-800 rounded-xl px-4 py-3"
+        style={size > 0 ? { maxWidth: size } : undefined}
+      >
         <div className="flex items-center gap-3">
           <span className="text-yellow-400 font-mono text-sm w-14 text-right">{formatTime(currentSec)}</span>
           <input

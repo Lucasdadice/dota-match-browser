@@ -26,7 +26,7 @@ export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, visible
   const accent = radiant ? 'text-emerald-400' : 'text-red-400'
 
   return (
-    <aside className="flex flex-col gap-2 min-h-0" aria-label={radiant ? 'Radiant' : 'Dire'}>
+    <aside className="flex flex-col gap-2 min-h-0 h-full" aria-label={radiant ? 'Radiant' : 'Dire'}>
       <div className={`flex items-baseline justify-between px-1 ${radiant ? '' : 'flex-row-reverse'}`}>
         <div className={`text-sm font-semibold uppercase tracking-wider ${accent}`}>
           {radiant ? 'Radiant' : 'Dire'}

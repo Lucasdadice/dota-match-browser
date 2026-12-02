@@ -6,8 +6,6 @@ export interface RecentMatch {
   start_time: number
   duration: number
   game_mode: number
-  /** OpenDota patch id (61 = 7.42) */
-  patch?: number
   lobby_type: number
   kills: number
   deaths: number

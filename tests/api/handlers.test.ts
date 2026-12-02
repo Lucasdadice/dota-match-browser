@@ -4,7 +4,7 @@ import { GET as callback } from '../../api/auth/callback.js'
 import { GET as logout } from '../../api/auth/logout.js'
 import { GET as me } from '../../api/me.js'
 import { GET as friends } from '../../api/friends.js'
-import { SESSION_COOKIE, signSession } from '../../api/_lib/session.js'
+import { SESSION_COOKIE, STATE_COOKIE, signSession } from '../../api/_lib/session.js'
 import { STEAM_OPENID } from '../../api/_lib/steam.js'
 
 const ORIGIN = 'https://dota.example.com'
@@ -32,12 +32,19 @@ describe('GET /api/auth/login', () => {
     expect(res.status).toBe(302)
     const to = new URL(res.headers.get('location')!)
     expect(to.origin + to.pathname).toBe(STEAM_OPENID)
-    expect(to.searchParams.get('openid.return_to')).toBe(`${ORIGIN}/api/auth/callback`)
+    const returnTo = new URL(to.searchParams.get('openid.return_to')!)
+    expect(returnTo.origin + returnTo.pathname).toBe(`${ORIGIN}/api/auth/callback`)
+    const state = returnTo.searchParams.get('state')!
+    expect(state).toMatch(/^[\w-]{20,}$/)
+    const cookie = res.headers.get('set-cookie')!
+    expect(cookie).toContain(`${STATE_COOKIE}=${state}`)
+    expect(cookie).toContain('HttpOnly')
   })
 })
 
 describe('GET /api/auth/callback', () => {
-  function reply() {
+  function reply(stateCookie = 'st8') {
+    const returnTo = `${ORIGIN}/api/auth/callback?state=st8`
     const claimed = `https://steamcommunity.com/openid/id/${STEAM_ID}`
     const p = new URLSearchParams({
       'openid.ns': 'http://specs.openid.net/auth/2.0',
@@ -45,13 +52,13 @@ describe('GET /api/auth/callback', () => {
       'openid.op_endpoint': STEAM_OPENID,
       'openid.claimed_id': claimed,
       'openid.identity': claimed,
-      'openid.return_to': `${ORIGIN}/api/auth/callback`,
-      'openid.response_nonce': 'n',
+      'openid.return_to': returnTo,
+      'openid.response_nonce': `${new Date().toISOString().slice(0, 19)}Zn`,
       'openid.assoc_handle': 'h',
       'openid.signed': 'signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle',
       'openid.sig': 's',
     })
-    return new Request(`${ORIGIN}/api/auth/callback?${p}`)
+    return new Request(`${returnTo}&${p}`, { headers: { cookie: `${STATE_COOKIE}=${stateCookie}` } })
   }
 
   it('sets a session cookie and goes home when Steam confirms', async () => {
@@ -66,12 +73,19 @@ describe('GET /api/auth/callback', () => {
     expect(cookie).toContain('SameSite=Lax')
   })
 
+  it('sets no cookie when the state cookie does not match (login CSRF)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('is_valid:true\n')))
+    const res = await callback(reply('someone-elses-state'))
+    expect(res.headers.get('location')).toBe(`${ORIGIN}/?login=failed`)
+    expect(res.headers.get('set-cookie') ?? '').not.toContain(`${SESSION_COOKIE}=7656`)
+  })
+
   it('sets no cookie when Steam does not confirm', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('is_valid:false\n')))
     const res = await callback(reply())
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe(`${ORIGIN}/?login=failed`)
-    expect(res.headers.get('set-cookie')).toBeNull()
+    expect(res.headers.get('set-cookie') ?? '').not.toContain(`${SESSION_COOKIE}=7656`)
   })
 
   it('fails closed when SESSION_SECRET is missing', async () => {

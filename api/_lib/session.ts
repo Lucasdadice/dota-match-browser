@@ -3,6 +3,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 export const SESSION_COOKIE = 'dmb_session'
+// Ties Steam's reply to the browser that started the sign-in (login CSRF).
+export const STATE_COOKIE = 'dmb_login_state'
+const STATE_MAX_AGE_SECONDS = 10 * 60
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
 function hmac(payload: string, secret: string): string {
@@ -40,6 +43,14 @@ export function readCookie(req: Request, name: string): string | null {
 
 export function sessionCookie(value: string): string {
   return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${MAX_AGE_SECONDS}`
+}
+
+export function stateCookie(state: string): string {
+  return `${STATE_COOKIE}=${state}; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=${STATE_MAX_AGE_SECONDS}`
+}
+
+export function clearedStateCookie(): string {
+  return `${STATE_COOKIE}=; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
 }
 
 export function clearedSessionCookie(): string {

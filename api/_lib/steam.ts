@@ -10,16 +10,24 @@ const STEAMID64_BASE = 76561197960265728n
 
 // Fields Steam must have signed, or the reply could be replayed against another site.
 const MUST_BE_SIGNED = ['op_endpoint', 'claimed_id', 'identity', 'return_to', 'response_nonce']
+// A reply older than this is refused. Steam itself refuses to verify the same reply
+// twice (OpenID 2.0, 11.4.2.1), so this only narrows the window.
+const MAX_NONCE_AGE_MS = 5 * 60 * 1000
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>
 
 export const callbackPath = '/api/auth/callback'
 
-export function loginUrl(origin: string): string {
+function returnTo(origin: string, state: string): string {
+  return `${origin}${callbackPath}?state=${encodeURIComponent(state)}`
+}
+
+/** Where to send the browser to sign in. `state` must also be in a cookie (login CSRF). */
+export function loginUrl(origin: string, state: string): string {
   const params = new URLSearchParams({
     'openid.ns': OPENID_NS,
     'openid.mode': 'checkid_setup',
-    'openid.return_to': origin + callbackPath,
+    'openid.return_to': returnTo(origin, state),
     'openid.realm': origin,
     'openid.identity': IDENTIFIER_SELECT,
     'openid.claimed_id': IDENTIFIER_SELECT,
@@ -29,17 +37,26 @@ export function loginUrl(origin: string): string {
 
 /**
  * Checks Steam's reply to our login redirect. Returns the SteamID64, or null
- * when the reply is not a genuine Steam sign-in meant for this site.
+ * when the reply is not a genuine, fresh Steam sign-in that this browser started.
  */
 export async function verifyCallback(
   url: URL,
   origin: string,
+  expectedState: string | null,
   fetchFn: FetchFn = fetch,
+  now = Date.now(),
 ): Promise<string | null> {
   const p = url.searchParams
+  // A repeated key could make what we check differ from what Steam verifies.
+  for (const key of new Set(p.keys())) if (p.getAll(key).length > 1) return null
+
+  if (!expectedState || p.get('state') !== expectedState) return null
   if (p.get('openid.mode') !== 'id_res') return null
   if (p.get('openid.op_endpoint') !== STEAM_OPENID) return null
-  if (p.get('openid.return_to') !== origin + callbackPath) return null
+  if (p.get('openid.return_to') !== returnTo(origin, expectedState)) return null
+
+  const issued = Date.parse((p.get('openid.response_nonce') ?? '').slice(0, 20))
+  if (Number.isNaN(issued) || Math.abs(now - issued) > MAX_NONCE_AGE_MS) return null
 
   const claimed = p.get('openid.claimed_id') ?? ''
   const match = CLAIMED_ID.exec(claimed)

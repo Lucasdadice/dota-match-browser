@@ -1,4 +1,10 @@
-import { sessionCookie, signSession } from '../_lib/session.js'
+import {
+  STATE_COOKIE,
+  clearedStateCookie,
+  readCookie,
+  sessionCookie,
+  signSession,
+} from '../_lib/session.js'
 import { verifyCallback } from '../_lib/steam.js'
 
 export async function GET(request: Request): Promise<Response> {
@@ -6,12 +12,10 @@ export async function GET(request: Request): Promise<Response> {
   const secret = process.env.SESSION_SECRET
   if (!secret) return new Response('SESSION_SECRET is not set', { status: 500 })
 
-  const steamId = await verifyCallback(url, url.origin)
-  if (!steamId) {
-    return new Response(null, { status: 302, headers: { location: `${url.origin}/?login=failed` } })
-  }
-  return new Response(null, {
-    status: 302,
-    headers: { location: `${url.origin}/`, 'set-cookie': sessionCookie(signSession(steamId, secret)) },
-  })
+  const steamId = await verifyCallback(url, url.origin, readCookie(request, STATE_COOKIE))
+
+  const headers = new Headers({ location: steamId ? `${url.origin}/` : `${url.origin}/?login=failed` })
+  headers.append('set-cookie', clearedStateCookie())
+  if (steamId) headers.append('set-cookie', sessionCookie(signSession(steamId, secret)))
+  return new Response(null, { status: 302, headers })
 }

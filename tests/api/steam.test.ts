@@ -8,7 +8,9 @@ import {
 } from '../../api/_lib/steam.js'
 
 const ORIGIN = 'https://dota.example.com'
-const RETURN_TO = `${ORIGIN}/api/auth/callback`
+const STATE = 'state123'
+const RETURN_TO = `${ORIGIN}/api/auth/callback?state=${STATE}`
+const NOW = Date.parse('2026-12-02T10:01:00Z')
 const STEAM_ID = '76561198024393664'
 
 function steamReply(overrides: Record<string, string | null> = {}): URL {
@@ -27,7 +29,7 @@ function steamReply(overrides: Record<string, string | null> = {}): URL {
     ...overrides,
   }
   const url = new URL(RETURN_TO)
-  for (const [k, v] of Object.entries(params)) if (v !== null) url.searchParams.set(k, v)
+  for (const [k, v] of Object.entries(params)) if (v !== null) url.searchParams.append(k, v)
   return url
 }
 
@@ -37,7 +39,7 @@ function steamSays(body: string) {
 
 describe('loginUrl', () => {
   it('asks Steam to identify the user and come back to our callback', () => {
-    const url = new URL(loginUrl(ORIGIN))
+    const url = new URL(loginUrl(ORIGIN, STATE))
     expect(url.origin + url.pathname).toBe(STEAM_OPENID)
     expect(url.searchParams.get('openid.mode')).toBe('checkid_setup')
     expect(url.searchParams.get('openid.return_to')).toBe(RETURN_TO)
@@ -51,7 +53,7 @@ describe('loginUrl', () => {
 describe('verifyCallback', () => {
   it('returns the SteamID when Steam confirms the reply', async () => {
     const fetchFn = steamSays('ns:http://specs.openid.net/auth/2.0\nis_valid:true\n')
-    await expect(verifyCallback(steamReply(), ORIGIN, fetchFn)).resolves.toBe(STEAM_ID)
+    await expect(verifyCallback(steamReply(), ORIGIN, STATE, fetchFn, NOW)).resolves.toBe(STEAM_ID)
 
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe(STEAM_OPENID)
@@ -62,46 +64,66 @@ describe('verifyCallback', () => {
 
   it('rejects a reply Steam says is not valid', async () => {
     const fetchFn = steamSays('ns:http://specs.openid.net/auth/2.0\nis_valid:false\n')
-    await expect(verifyCallback(steamReply(), ORIGIN, fetchFn)).resolves.toBeNull()
+    await expect(verifyCallback(steamReply(), ORIGIN, STATE, fetchFn, NOW)).resolves.toBeNull()
   })
 
   it('rejects a claimed_id that is not a Steam id, without asking Steam', async () => {
     const fetchFn = steamSays('is_valid:true\n')
     const forged = 'https://evil.example.com/openid/id/76561198024393664'
     const reply = steamReply({ 'openid.claimed_id': forged, 'openid.identity': forged })
-    await expect(verifyCallback(reply, ORIGIN, fetchFn)).resolves.toBeNull()
+    await expect(verifyCallback(reply, ORIGIN, STATE, fetchFn, NOW)).resolves.toBeNull()
     expect(fetchFn).not.toHaveBeenCalled()
   })
 
   it('rejects a reply meant for another site', async () => {
     const fetchFn = steamSays('is_valid:true\n')
-    const reply = steamReply({ 'openid.return_to': 'https://other.example.com/api/auth/callback' })
-    await expect(verifyCallback(reply, ORIGIN, fetchFn)).resolves.toBeNull()
+    const reply = steamReply({ 'openid.return_to': `https://other.example.com/api/auth/callback?state=${STATE}` })
+    await expect(verifyCallback(reply, ORIGIN, STATE, fetchFn, NOW)).resolves.toBeNull()
     expect(fetchFn).not.toHaveBeenCalled()
   })
 
   it('rejects a reply from another OpenID provider', async () => {
     const fetchFn = steamSays('is_valid:true\n')
     const reply = steamReply({ 'openid.op_endpoint': 'https://evil.example.com/openid/login' })
-    await expect(verifyCallback(reply, ORIGIN, fetchFn)).resolves.toBeNull()
+    await expect(verifyCallback(reply, ORIGIN, STATE, fetchFn, NOW)).resolves.toBeNull()
   })
 
   it('rejects a reply whose signature leaves out return_to', async () => {
     const fetchFn = steamSays('is_valid:true\n')
     const reply = steamReply({ 'openid.signed': 'signed,op_endpoint,claimed_id,identity,response_nonce' })
-    await expect(verifyCallback(reply, ORIGIN, fetchFn)).resolves.toBeNull()
+    await expect(verifyCallback(reply, ORIGIN, STATE, fetchFn, NOW)).resolves.toBeNull()
   })
 
   it('rejects a cancelled sign-in', async () => {
     const fetchFn = steamSays('is_valid:true\n')
     const reply = steamReply({ 'openid.mode': 'cancel' })
-    await expect(verifyCallback(reply, ORIGIN, fetchFn)).resolves.toBeNull()
+    await expect(verifyCallback(reply, ORIGIN, STATE, fetchFn, NOW)).resolves.toBeNull()
   })
 
   it('rejects when identity and claimed_id differ', async () => {
     const fetchFn = steamSays('is_valid:true\n')
     const reply = steamReply({ 'openid.identity': 'https://steamcommunity.com/openid/id/76561198000000000' })
-    await expect(verifyCallback(reply, ORIGIN, fetchFn)).resolves.toBeNull()
+    await expect(verifyCallback(reply, ORIGIN, STATE, fetchFn, NOW)).resolves.toBeNull()
+  })
+
+  it('rejects a reply whose state is not the one we started with', async () => {
+    const fetchFn = steamSays('is_valid:true\n')
+    await expect(verifyCallback(steamReply(), ORIGIN, 'other-state', fetchFn, NOW)).resolves.toBeNull()
+    expect(fetchFn).not.toHaveBeenCalled()
+  })
+
+  it('rejects a reply that repeats an openid parameter', async () => {
+    const fetchFn = steamSays('is_valid:true\n')
+    const reply = steamReply()
+    reply.searchParams.append('openid.claimed_id', 'https://steamcommunity.com/openid/id/76561198000000000')
+    await expect(verifyCallback(reply, ORIGIN, STATE, fetchFn, NOW)).resolves.toBeNull()
+    expect(fetchFn).not.toHaveBeenCalled()
+  })
+
+  it('rejects a reply whose nonce is more than five minutes old', async () => {
+    const fetchFn = steamSays('is_valid:true\n')
+    const later = Date.parse('2026-12-02T10:06:00Z')
+    await expect(verifyCallback(steamReply(), ORIGIN, STATE, fetchFn, later)).resolves.toBeNull()
   })
 })
 

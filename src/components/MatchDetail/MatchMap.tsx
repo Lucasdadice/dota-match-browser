@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createWheelStepper } from '../../utils/wheelStep'
 import type { Hero, Match } from '../../api/types'
 import { HeroIcon } from '../common/HeroIcon'
 import { coordToSvg, lanePostToHeatPoints } from '../../utils/mapCoords'
@@ -32,6 +33,29 @@ interface Props {
 
 export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap }: Props) {
   const [boxRef, size] = useSquareSize()
+
+  // Mouse wheel over the slider panel: one game second per notch, up = forward. A native,
+  // non-passive listener, because React's onWheel can't stop the page from scrolling.
+  const latest = useRef({ currentSec, onSeek, duration: match.duration })
+  useLayoutEffect(() => {
+    latest.current = { currentSec, onSeek, duration: match.duration }
+  })
+  const wheelCleanup = useRef<(() => void) | null>(null)
+  const sliderPanelRef = useCallback((el: HTMLDivElement | null) => {
+    wheelCleanup.current?.()
+    wheelCleanup.current = null
+    if (!el) return
+    const step = createWheelStepper()
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const dir = step(e.deltaY, e.deltaMode)
+      if (dir === 0) return
+      const { currentSec: sec, onSeek: seek, duration } = latest.current
+      seek(Math.min(duration, Math.max(0, sec + dir)))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    wheelCleanup.current = () => el.removeEventListener('wheel', onWheel)
+  }, [])
   const scale = size / BASE_SIZE
 
   // null = no click yet: live mode is on exactly when the parser already has this match cached
@@ -201,6 +225,8 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
 
       {/* Time slider + mode */}
       <div
+        ref={sliderPanelRef}
+        title="Scroll to move one second at a time"
         className="shrink-0 w-full mx-auto bg-gray-900/80 border border-gray-800 rounded-xl px-4 py-3"
         style={size > 0 ? { maxWidth: size } : undefined}
       >

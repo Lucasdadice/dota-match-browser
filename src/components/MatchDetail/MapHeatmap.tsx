@@ -5,7 +5,7 @@ import { HeroIcon } from '../common/HeroIcon'
 import { ItemIcon } from '../common/ItemIcon'
 import { coordToSvg, lanePostToHeatPoints } from '../../utils/mapCoords'
 import { formatGold, formatTime, isRadiant } from '../../utils/formatters'
-import { isParserConfigured, useMatchPositions, type Positions } from '../../hooks/useMatchPositions'
+import { isParserConfigured, useMatchPositions, useServerCachedPositions, type Positions } from '../../hooks/useMatchPositions'
 
 function slotToParserPlayerId(slot: number): number {
   return slot < 128 ? slot : slot - 128 + 5
@@ -51,7 +51,10 @@ export function MapHeatmap({ match, heroMap, itemMap }: Props) {
   const [visible, setVisible] = useState<Set<number>>(
     () => new Set(match.players.map((p) => p.player_slot)),
   )
-  const [liveEnabled, setLiveEnabled] = useState(false)
+  // null = no click yet: live mode is on exactly when the parser already has this match cached
+  const [liveChoice, setLiveEnabled] = useState<boolean | null>(null)
+  const cachedOnServer = useServerCachedPositions(String(match.match_id))
+  const liveEnabled = liveChoice ?? cachedOnServer
 
   const colorMap = useMemo(() => buildColorMap(match), [match])
   const currentMinute = Math.floor(currentSec / 60)

@@ -122,3 +122,45 @@ describe('estimateInventory', () => {
     expect(inv.items.filter(Boolean)).toEqual(['boots'])
   })
 })
+
+// Regression (#8): the card's item row showed the last 10 purchases (parts and finished items
+// mixed), not what the hero carried. Lone Druid, match 9114625019, at 20:00: the real purchase log
+// and item constants.
+describe('items at slider time, match 9114625019 Lone Druid at 20:00', () => {
+  const REAL_ITEMS: Record<string, Item> = {
+    blight_stone: { id: 240, dname: 'Orb of Blight', cost: 300, components: null },
+    branches: { id: 16, dname: 'Iron Branch', cost: 55, components: null },
+    boots: { id: 29, dname: 'Boots of Speed', cost: 500, components: null },
+    boots_of_elves: { id: 18, dname: 'Band of Elvenskin', cost: 450, components: null },
+    belt_of_strength: { id: 13, dname: 'Belt of Strength', cost: 450, components: null },
+    gloves: { id: 25, dname: 'Gloves of Haste', cost: 450, components: null },
+    power_treads: { id: 63, dname: 'Power Treads', cost: 1400, components: ['boots', 'gloves', 'belt_of_strength'] },
+    mithril_hammer: { id: 8, dname: 'Mithril Hammer', cost: 1600, components: null },
+    maelstrom: { id: 166, dname: 'Maelstrom', cost: 2950, components: ['mithril_hammer', 'gloves'] },
+    hyperstone: { id: 55, dname: 'Hyperstone', cost: 2000, components: null },
+    mjollnir: { id: 158, dname: 'Mjollnir', cost: 5500, components: ['maelstrom', 'hyperstone'] },
+    ogre_axe: { id: 21, dname: 'Ogre Axe', cost: 1000, components: null },
+  }
+  const log = [
+    [-89, 'blight_stone'], [-89, 'branches'], [-89, 'branches'], [-89, 'branches'], [-89, 'branches'],
+    [-89, 'branches'], [47, 'flask'], [146, 'boots'], [269, 'boots_of_elves'], [269, 'gloves'],
+    [302, 'power_treads'], [352, 'gloves'], [522, 'mithril_hammer'], [658, 'maelstrom'],
+    [860, 'hyperstone'], [915, 'tpscroll'], [970, 'mjollnir'], [1046, 'tpscroll'], [1047, 'ogre_axe'],
+    [1195, 'mithril_hammer'], [1313, 'black_king_bar'],
+  ].map(([time, key]) => ({ time: time as number, key: key as string }))
+
+  const map = new Map<string, Item>(Object.entries(REAL_ITEMS))
+  const inv = estimateInventory(input({ sec: 1200, duration: 2207, purchaseLog: log, itemMap: map }))
+  const carried = [...inv.items, ...inv.backpack].filter(Boolean)
+
+  it('shows the finished items the hero carries', () => {
+    expect(carried).toContain('mjollnir')
+    expect(carried).toContain('power_treads')
+  })
+
+  it('does not show parts that went into a finished item', () => {
+    for (const part of ['gloves', 'boots', 'boots_of_elves', 'maelstrom', 'hyperstone']) {
+      expect(carried).not.toContain(part)
+    }
+  })
+})

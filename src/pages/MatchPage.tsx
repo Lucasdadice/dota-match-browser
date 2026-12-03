@@ -5,10 +5,11 @@ import { MatchMap } from '../components/MatchDetail/MatchMap'
 import { TeamSidebar } from '../components/MatchDetail/TeamSidebar'
 import { useMatchDetail } from '../hooks/useMatchDetail'
 import { useHeroes, useItems, useXpLevels } from '../hooks/useConstants'
-import { formatDate, formatDuration } from '../utils/formatters'
+import { formatDate, formatDuration, isRadiant } from '../utils/formatters'
 import { buildColorMap } from '../utils/teamColors'
 import { openDotaOffset } from '../utils/kda'
 import { useLoadedPositions } from '../hooks/useMatchPositions'
+import { columnsMax, netWorthColumns } from '../utils/netWorth'
 
 export function MatchPage() {
   const { matchId } = useParams<{ matchId: string }>()
@@ -77,6 +78,14 @@ function MatchView({
   }, [positions])
   const [visible, setVisible] = useState<Set<number>>(() => new Set(match.players.map((p) => p.player_slot)))
   const colorMap = useMemo(() => buildColorMap(match), [match])
+  // One y-scale for both teams' net worth charts, so the richer team's chart is the taller one.
+  const netWorthMax = useMemo(() => {
+    const team = (radiant: boolean) =>
+      netWorthColumns(match.players.filter((p) => isRadiant(p.player_slot) === radiant).map((p) => p.networth_t ?? p.gold_t))
+    return Math.max(columnsMax(team(true)), columnsMax(team(false)))
+  }, [match])
+  // The chart runs on OpenDota minutes; the slider on the parser's seconds, `offset` earlier.
+  const seekMinute = (minute: number) => setCurrentSec(Math.min(match.duration, Math.max(0, minute * 60 - offset)))
 
   const toggle = (slot: number) =>
     setVisible((prev) => {
@@ -99,6 +108,8 @@ function MatchView({
       visible={visible}
       onToggle={toggle}
       colorMap={colorMap}
+      netWorthMax={netWorthMax}
+      onSeekMinute={seekMinute}
     />
   )
 

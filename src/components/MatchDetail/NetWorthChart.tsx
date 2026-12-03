@@ -26,8 +26,9 @@ export function NetWorthChart({ columns, colors, labels, max, currentSec, onSeek
   const colW = n > 0 ? width / n : 0
   const gap = colW >= 4 ? 1 : 0
   const y = (v: number) => (max > 0 ? (v / max) * HEIGHT : 0)
-  const nowMinute = Math.floor(currentSec / 60)
-  const lineX = Math.min(width, (currentSec / 60) * colW + colW / 2)
+  // The OpenDota second can be a few seconds below 0 (a negative parser offset): clamp into the chart.
+  const nowMinute = Math.min(n - 1, Math.max(0, Math.floor(currentSec / 60)))
+  const lineX = Math.min(width, Math.max(0, (currentSec / 60) * colW + colW / 2))
 
   const indexAt = (clientX: number, el: Element) => {
     const x = clientX - el.getBoundingClientRect().left
@@ -46,7 +47,7 @@ export function NetWorthChart({ columns, colors, labels, max, currentSec, onSeek
             height={HEIGHT}
             className="block cursor-pointer"
             role="img"
-            aria-label={`Net worth per minute, ${formatGold(total(columns[Math.min(nowMinute, n - 1)]))} at minute ${Math.min(nowMinute, n - 1)}`}
+            aria-label={`Net worth per minute, ${formatGold(total(columns[nowMinute]))} at minute ${nowMinute}`}
             onMouseMove={(e) => setHover(indexAt(e.clientX, e.currentTarget))}
             onMouseLeave={() => setHover(null)}
             onClick={(e) => onSeekMinute(indexAt(e.clientX, e.currentTarget))}
@@ -94,7 +95,7 @@ export function NetWorthChart({ columns, colors, labels, max, currentSec, onSeek
         {hovered && hover !== null && (
           <div
             className="absolute z-10 top-full mt-1 bg-gray-900 border border-gray-700 rounded px-2 py-1 text-[11px] font-mono whitespace-nowrap pointer-events-none shadow-lg"
-            style={hover * colW < width / 2 ? { left: hover * colW } : { right: width - (hover + 1) * colW }}
+            style={hover * colW < width / 2 ? { left: 0 } : { right: 0 }}
           >
             <div className="text-gray-400 mb-0.5">{hover}'</div>
             {[...hovered.keys()].reverse().map((i) => (

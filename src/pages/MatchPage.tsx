@@ -5,12 +5,11 @@ import { MatchMap } from '../components/MatchDetail/MatchMap'
 import { TeamSidebar } from '../components/MatchDetail/TeamSidebar'
 import { useMatchDetail } from '../hooks/useMatchDetail'
 import { useHeroes, useItems, useXpLevels } from '../hooks/useConstants'
-import { formatDate, formatDuration } from '../utils/formatters'
+import { formatDate, formatDuration, isRadiant } from '../utils/formatters'
 import { buildColorMap } from '../utils/teamColors'
 import { openDotaOffset } from '../utils/kda'
 import { useLoadedPositions } from '../hooks/useMatchPositions'
 import { columnsMax, netWorthColumns } from '../utils/netWorth'
-import { isRadiant } from '../utils/formatters'
 
 export function MatchPage() {
   const { matchId } = useParams<{ matchId: string }>()

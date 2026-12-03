@@ -44,14 +44,14 @@ export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, parserS
   const hasTimeData = match.players.some((p) => p.gold_t && p.gold_t.length > 0)
   const nwColumns = netWorthColumns(players.map((p) => p.networth_t ?? p.gold_t))
   const accent = radiant ? 'text-emerald-400' : 'text-red-400'
-  // Cards scale with the sidebar: 1 at the 340px it was designed for, 0.7 to 1.8.
+  // Cards scale with the sidebar: 1 at the 340px it was designed for, up to 1.8 on big screens.
   // At xl the card list has a fixed height, so the five cards must also fit it.
   const [listRef, list] = useElementSize()
   const byWidth = list.width / BASE_CARD_WIDTH
   const fixedHeight = typeof window !== 'undefined' && window.innerWidth >= 1280
   const byHeight = fixedHeight ? (list.height - 4 * 8) / 5 / BASE_CARD_HEIGHT : Infinity
-  // Down to 0.7 so the five cards still fit under the net worth chart on a laptop screen.
-  const scale = Math.min(1.8, Math.max(0.7, Math.min(byWidth, byHeight)))
+  // At xl, down to 0.7 so the five cards still fit under the net worth chart on a laptop screen.
+  const scale = Math.min(1.8, Math.max(fixedHeight ? 0.7 : 1, Math.min(byWidth, byHeight)))
 
   return (
     <aside className="flex flex-col gap-2 min-h-0 h-full" aria-label={radiant ? 'Radiant' : 'Dire'}>

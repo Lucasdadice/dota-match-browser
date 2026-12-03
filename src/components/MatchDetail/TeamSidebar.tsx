@@ -7,8 +7,7 @@ import { interpolateAt, levelFromXp, sampleAt } from '../../utils/progress'
 import { kdaAt } from '../../utils/kda'
 import { estimateInventory } from '../../utils/inventory'
 import { useElementSize } from '../../hooks/useElementSize'
-import { netWorthColumns } from '../../utils/netWorth'
-import { NetWorthChart } from './NetWorthChart'
+import { netWorthAt } from '../../utils/netWorth'
 
 interface Props {
   team: 'radiant' | 'dire'
@@ -24,17 +23,15 @@ interface Props {
   visible: Set<number>
   onToggle: (slot: number) => void
   colorMap: Map<number, string>
-  /** Top of the net worth chart's y-scale, shared by both teams. */
-  netWorthMax: number
-  /** Move the slider to an OpenDota minute. */
-  onSeekMinute: (minute: number) => void
+  /** Shown between the team header and the player cards (the net worth bars on the left). */
+  aboveCards?: React.ReactNode
 }
 
 /** Card size at scale 1 (measured): the sidebar width it was designed for, and its natural height. */
 const BASE_CARD_WIDTH = 340
 const BASE_CARD_HEIGHT = 150
 
-export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, parserSec, statsBySlot, xpTable, visible, onToggle, colorMap, netWorthMax, onSeekMinute }: Props) {
+export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, parserSec, statsBySlot, xpTable, visible, onToggle, colorMap, aboveCards }: Props) {
   const radiant = team === 'radiant'
   const players = match.players
     .filter((p) => isRadiant(p.player_slot) === radiant)
@@ -42,7 +39,6 @@ export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, parserS
   const won = radiant ? match.radiant_win : !match.radiant_win
   const score = (radiant ? match.radiant_score : match.dire_score) ?? players.reduce((s, p) => s + p.kills, 0)
   const hasTimeData = match.players.some((p) => p.gold_t && p.gold_t.length > 0)
-  const nwColumns = netWorthColumns(players.map((p) => p.networth_t ?? p.gold_t))
   const accent = radiant ? 'text-emerald-400' : 'text-red-400'
   // Cards scale with the sidebar: 1 at the 340px it was designed for, up to 1.8 on big screens.
   // At xl the card list has a fixed height, so the five cards must also fit it.
@@ -50,7 +46,7 @@ export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, parserS
   const byWidth = list.width / BASE_CARD_WIDTH
   const fixedHeight = typeof window !== 'undefined' && window.innerWidth >= 1280
   const byHeight = fixedHeight ? (list.height - 4 * 8) / 5 / BASE_CARD_HEIGHT : Infinity
-  // At xl, down to 0.7 so the five cards still fit under the net worth chart on a laptop screen.
+  // At xl, down to 0.7 so the five cards still fit under the net worth bars on a laptop screen.
   const scale = Math.min(1.8, Math.max(fixedHeight ? 0.7 : 1, Math.min(byWidth, byHeight)))
 
   return (
@@ -64,16 +60,7 @@ export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, parserS
         </div>
         <div className="font-mono text-2xl text-white">{score}</div>
       </div>
-      {nwColumns && (
-        <NetWorthChart
-          columns={nwColumns}
-          colors={players.map((p) => colorMap.get(p.player_slot) ?? '#fff')}
-          labels={players.map((p) => heroMap?.get(p.hero_id)?.localized_name ?? `Hero ${p.hero_id}`)}
-          max={netWorthMax}
-          currentSec={currentSec}
-          onSeekMinute={onSeekMinute}
-        />
-      )}
+      {aboveCards}
       {!hasTimeData && (
         <div className="text-[11px] text-amber-500/70 px-1">Match not parsed: final stats shown.</div>
       )}
@@ -130,9 +117,7 @@ function PlayerCard({
 }) {
   const minute = Math.floor(currentSec / 60)
   // Net worth from OpenDota per minute, smoothed; unspent gold only exists in the parser's stats.
-  const smoothedNw = interpolateAt(player.networth_t ?? player.gold_t, currentSec)
-  const netWorth =
-    !hasTimeData || currentSec >= duration ? player.net_worth : smoothedNw !== null ? Math.round(smoothedNw) : null
+  const netWorth = netWorthAt(player, currentSec, duration)
   const gold = parserStat ? parserStat[3] : null
   // Level: exact from the parser; else from OpenDota's XP per minute; else the final level.
   const xp = parserStat ? parserStat[2] : hasTimeData ? interpolateAt(player.xp_t, currentSec) : null

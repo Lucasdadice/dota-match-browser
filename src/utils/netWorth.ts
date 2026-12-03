@@ -1,18 +1,29 @@
-/**
- * Per-minute net worth stacks for a team: `[minute][playerIndex]` from each player's per-minute
- * series (OpenDota's networth_t, or gold_t). A series that ends early holds its last value (a
- * disconnected hero keeps their items); a missing one counts as 0. Null when no player has data.
- */
-export function netWorthColumns(series: Array<number[] | undefined>): number[][] | null {
-  const length = Math.max(0, ...series.map((s) => s?.length ?? 0))
-  if (length === 0) return null
-  return Array.from({ length }, (_, m) =>
-    series.map((s) => (s && s.length > 0 ? s[Math.min(m, s.length - 1)] : 0)),
-  )
+import { interpolateAt } from './progress'
+
+interface NetWorthSource {
+  player_slot: number
+  networth_t?: number[]
+  gold_t?: number[]
+  net_worth: number
 }
 
-/** The highest column total, 0 without columns. */
-export function columnsMax(cols: number[][] | null): number {
-  if (!cols) return 0
-  return Math.max(0, ...cols.map((c) => c.reduce((sum, v) => sum + v, 0)))
+/**
+ * A player's net worth at OpenDota second `sec`: OpenDota's per-minute networth_t (or gold_t)
+ * smoothed between minutes, and the final net worth at the end or when there is no series.
+ */
+export function netWorthAt(p: NetWorthSource, sec: number, duration: number): number {
+  if (sec >= duration) return p.net_worth
+  const v = interpolateAt(p.networth_t ?? p.gold_t, sec)
+  return v === null ? p.net_worth : Math.round(v)
+}
+
+/** Every player's net worth at `sec`, richest first (slot order on ties). */
+export function netWorthRanking(
+  players: NetWorthSource[],
+  sec: number,
+  duration: number,
+): Array<{ slot: number; netWorth: number }> {
+  return players
+    .map((p) => ({ slot: p.player_slot, netWorth: netWorthAt(p, sec, duration) }))
+    .sort((a, b) => b.netWorth - a.netWorth || a.slot - b.slot)
 }

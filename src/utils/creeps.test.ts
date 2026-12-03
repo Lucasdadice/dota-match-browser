@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { campCountAt, campColor, laneCreepsAt, type LaneCreepRow } from './creeps'
+import { campCountAt, campColor, laneCreepsBetween, type LaneCreepRow } from './creeps'
 
 // The medium camp at x 121, y 166 of match 9114625019 (trimmed).
 const alive: Array<[number, number]> = [
@@ -33,28 +33,6 @@ describe('campCountAt', () => {
   })
 })
 
-describe('laneCreepsAt', () => {
-  const rows: LaneCreepRow[] = [
-    [0, [], []],
-    [1, [10, 20], [30, 40, 50, 60]],
-    [3, [11, 21], []],
-  ]
-
-  it('returns the row of that second, or the last one before it', () => {
-    expect(laneCreepsAt(rows, 1)).toBe(rows[1])
-    expect(laneCreepsAt(rows, 1.6)).toBe(rows[1])
-    expect(laneCreepsAt(rows, 2)).toBe(rows[1])
-    expect(laneCreepsAt(rows, 3)).toBe(rows[2])
-    expect(laneCreepsAt(rows, 99)).toBe(rows[2])
-  })
-
-  it('is null without data or before the first row', () => {
-    expect(laneCreepsAt(undefined, 1)).toBeNull()
-    expect(laneCreepsAt([], 1)).toBeNull()
-    expect(laneCreepsAt([[5, [], []]], 1)).toBeNull()
-  })
-})
-
 describe('campColor', () => {
   it('is green, orange, red by size and grey once cleared', () => {
     expect(campColor('small', 2)).toBe('#22c55e')
@@ -62,5 +40,32 @@ describe('campColor', () => {
     expect(campColor('large', 4)).toBe('#ef4444')
     expect(campColor('ancient', 3)).toBe('#ef4444')
     expect(campColor('ancient', 0)).toBe('#6b7280')
+  })
+})
+
+describe('laneCreepsBetween', () => {
+  const rows: LaneCreepRow[] = [
+    [0, [10, 20, 50, 50], [100, 100]],
+    // The creep at 50,50 died and a new one spawned at 90,90; the list order changed too.
+    [1, [90, 90, 12, 22], [100, 104]],
+    [2, [91, 91], []],
+  ]
+
+  it('is the exact row at a whole second', () => {
+    expect(laneCreepsBetween(rows, 0)).toEqual([[10, 20, 50, 50], [100, 100]])
+    expect(laneCreepsBetween(rows, 1)).toEqual([[90, 90, 12, 22], [100, 104]])
+  })
+
+  it('moves each creep toward its nearest partner in the next second, whatever the list order', () => {
+    const [radiant, dire] = laneCreepsBetween(rows, 0.5)!
+    // 10,20 -> 12,22 halfway; 50,50 has no partner within reach, so it stays until it is gone.
+    expect(radiant).toEqual([11, 21, 50, 50])
+    expect(dire).toEqual([100, 102])
+  })
+
+  it('holds the last row past the end, and is null without data or before the first row', () => {
+    expect(laneCreepsBetween(rows, 2.5)).toEqual([[91, 91], []])
+    expect(laneCreepsBetween(undefined, 1)).toBeNull()
+    expect(laneCreepsBetween([[5, [], []]], 1)).toBeNull()
   })
 })

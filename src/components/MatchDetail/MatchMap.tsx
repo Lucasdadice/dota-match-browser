@@ -9,7 +9,7 @@ import { useSquareSize } from '../../hooks/useSquareSize'
 import { healthAt } from '../../utils/health'
 import { deathAt, FOUNTAIN } from '../../utils/death'
 import { advance, DEFAULT_SPEED, PLAYBACK_SPEEDS, playFrom, type PlaybackSpeed } from '../../utils/playback'
-import { campColor, campCountAt, laneCreepsAt, type LaneCreepRow } from '../../utils/creeps'
+import { campColor, campCountAt, laneCreepsBetween, type LaneCreepRow } from '../../utils/creeps'
 
 /** The size every overlay used to be drawn at; overlay sizes scale from it. */
 const BASE_SIZE = 520
@@ -47,6 +47,8 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   })
   // A second the person moved to by hand while the replay plays; playback carries on from it.
   const movedTo = useRef<number | null>(null)
+  // The fractional second while the replay plays (null when it doesn't), so lane creeps can glide between seconds.
+  const playhead = useRef<number | null>(null)
   const seekByHand = useCallback((sec: number) => {
     movedTo.current = sec
     latest.current.onSeek(sec)
@@ -85,6 +87,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
       const step = advance(pos, now - last, rate, duration)
       last = now
       pos = step.sec
+      playhead.current = step.ended ? null : pos
       if (Math.floor(pos) !== shown) {
         shown = Math.floor(pos)
         seek(shown)
@@ -92,7 +95,10 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
       if (step.ended) setPlaying(false)
       else frame = requestAnimationFrame(tick)
     })
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+      playhead.current = null
+    }
   }, [playing])
   const scale = size / BASE_SIZE
 
@@ -167,7 +173,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
                 {positions.camps?.map((c, i) => (
                   <CampMarker key={i} camp={c} sec={currentSec} mapSize={size} scale={scale} />
                 ))}
-                <LaneCreeps row={laneCreepsAt(positions.laneCreeps, currentSec)} mapSize={size} scale={scale} />
+                <LaneCreeps rows={positions.laneCreeps} sec={currentSec} playing={playing} playhead={playhead} mapSize={size} scale={scale} />
               </svg>
             )}
 
@@ -424,9 +430,40 @@ function CampMarker({
   )
 }
 
-/** Every lane creep as a small dot, one path per team so ~100 dots stay two DOM nodes. */
-function LaneCreeps({ row, mapSize, scale }: { row: LaneCreepRow | null; mapSize: number; scale: number }) {
-  if (!row) return null
+/**
+ * Every lane creep as a small dot, one path per team so ~100 dots stay two DOM nodes. While the
+ * replay plays they follow the fractional playhead every frame and glide between seconds;
+ * paused or scrubbed, they sit exactly where they were at `sec`.
+ */
+function LaneCreeps({
+  rows,
+  sec,
+  playing,
+  playhead,
+  mapSize,
+  scale,
+}: {
+  rows: LaneCreepRow[] | undefined
+  sec: number
+  playing: boolean
+  playhead: { readonly current: number | null }
+  mapSize: number
+  scale: number
+}) {
+  const [smoothSec, setSmoothSec] = useState<number | null>(null)
+  useEffect(() => {
+    if (!playing) return
+    let frame = requestAnimationFrame(function tick() {
+      setSmoothSec(playhead.current)
+      frame = requestAnimationFrame(tick)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      setSmoothSec(null)
+    }
+  }, [playing, playhead])
+  const teams = laneCreepsBetween(rows, playing && smoothSec !== null ? smoothSec : sec)
+  if (!teams) return null
   const r = 1.6 * scale
   const dots = (xy: number[]) => {
     let d = ''
@@ -439,8 +476,8 @@ function LaneCreeps({ row, mapSize, scale }: { row: LaneCreepRow | null; mapSize
   }
   return (
     <g stroke="#0f172a" strokeWidth={0.6}>
-      <path d={dots(row[1])} fill="#4ade80" />
-      <path d={dots(row[2])} fill="#f87171" />
+      <path d={dots(teams[0])} fill="#4ade80" />
+      <path d={dots(teams[1])} fill="#f87171" />
     </g>
   )
 }

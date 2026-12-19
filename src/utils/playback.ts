@@ -3,10 +3,35 @@ export const PLAYBACK_SPEEDS = [1, 2, 4, 8, 16] as const
 export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number]
 export const DEFAULT_SPEED: PlaybackSpeed = 8
 
-/** Where the replay is after `elapsedMs` of real time at `speed`; it ends at the match's last second. */
-export function advance(sec: number, elapsedMs: number, speed: number, duration: number): { sec: number; ended: boolean } {
-  const next = sec + (elapsedMs / 1000) * speed
+/**
+ * Where the replay is after `elapsedMs` of real time at `speed`; it ends at the match's last second.
+ * While the match loads, it waits at `loadedTo` (or where it is, if that is later) without ending.
+ */
+export function advance(
+  sec: number,
+  elapsedMs: number,
+  speed: number,
+  duration: number,
+  loadedTo = Infinity,
+): { sec: number; ended: boolean } {
+  const next = Math.min(sec + (elapsedMs / 1000) * speed, Math.max(sec, loadedTo))
   return next >= duration ? { sec: duration, ended: true } : { sec: next, ended: false }
+}
+
+/** Whether `sec` can be shown yet; `loadedTo` is undefined once the whole match is loaded. */
+export function isLoadedAt(loadedTo: number | undefined, sec: number): boolean {
+  return loadedTo === undefined || sec <= loadedTo
+}
+
+/** How much of the slider is loaded, 0 to 1. The parser's seconds can run past the slider's end. */
+export function loadedFraction(loadedTo: number | undefined, duration: number): number {
+  if (loadedTo === undefined || duration <= 0) return 1
+  return Math.min(1, Math.max(0, loadedTo / duration))
+}
+
+/** Where the slider goes when live positions are turned on: the start, unless it was moved by hand. */
+export function sliderOnLive(currentSec: number, touched: boolean): number {
+  return touched ? currentSec : 0
 }
 
 /** Where Play starts: the beginning when the slider is at the end (as the page opens), else where the slider is. */

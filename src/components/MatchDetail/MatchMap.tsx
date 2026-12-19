@@ -4,11 +4,12 @@ import type { Hero, Match } from '../../api/types'
 import { HeroIcon } from '../common/HeroIcon'
 import { coordToSvg, lanePostToHeatPoints, mapImageForPatch } from '../../utils/mapCoords'
 import { formatTime, isRadiant } from '../../utils/formatters'
-import { isParserConfigured, useMatchPositions, useServerCachedPositions, type Positions } from '../../hooks/useMatchPositions'
+import type { Positions } from '../../api/positions'
+import { isParserConfigured, useMatchPositions, useServerCachedPositions } from '../../hooks/useMatchPositions'
 import { useSquareSize } from '../../hooks/useSquareSize'
 import { healthAt } from '../../utils/health'
 import { deathAt, FOUNTAIN } from '../../utils/death'
-import { advance, DEFAULT_SPEED, PLAYBACK_SPEEDS, playFrom, type PlaybackSpeed } from '../../utils/playback'
+import { advance, DEFAULT_SPEED, isLoadedAt, loadedFraction, PLAYBACK_SPEEDS, playFrom, sliderOnLive, type PlaybackSpeed } from '../../utils/playback'
 import { campColor, campCountAt, laneCreepsBetween, type LaneCreepRow } from '../../utils/creeps'
 
 /** The size every overlay used to be drawn at; overlay sizes scale from it. */
@@ -37,19 +38,31 @@ interface Props {
 export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap }: Props) {
   const [boxRef, size] = useSquareSize()
 
+  // null = no click yet: live mode is on exactly when the parser already has this match cached
+  const [liveChoice, setLiveEnabled] = useState<boolean | null>(null)
+  const cachedOnServer = useServerCachedPositions(String(match.match_id))
+  const liveEnabled = liveChoice ?? cachedOnServer
+  const positionsQuery = useMatchPositions(String(match.match_id), liveEnabled)
+  const positions = positionsQuery.data
+  // The last second live mode can show while the match loads (-1: none yet); undefined = no limit
+  const loadedTo = !liveEnabled ? undefined : positions ? positions.loadedTo : positionsQuery.isFetching ? -1 : undefined
+
   // Mouse wheel over the slider panel: one game second per notch, up = forward. A native,
   // non-passive listener, because React's onWheel can't stop the page from scrolling.
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState<PlaybackSpeed>(DEFAULT_SPEED)
-  const latest = useRef({ currentSec, onSeek, duration: match.duration, speed })
+  const latest = useRef({ currentSec, onSeek, duration: match.duration, speed, loadedTo })
   useLayoutEffect(() => {
-    latest.current = { currentSec, onSeek, duration: match.duration, speed }
+    latest.current = { currentSec, onSeek, duration: match.duration, speed, loadedTo }
   })
   // A second the person moved to by hand while the replay plays; playback carries on from it.
   const movedTo = useRef<number | null>(null)
   // The fractional second while the replay plays (null when it doesn't), so lane creeps can glide between seconds.
   const playhead = useRef<number | null>(null)
+  // Whether the person has moved the slider (or played): turning on live positions then leaves it there
+  const touched = useRef(false)
   const seekByHand = useCallback((sec: number) => {
+    touched.current = true
     movedTo.current = sec
     latest.current.onSeek(sec)
   }, [])
@@ -79,12 +92,12 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
     latest.current.onSeek(shown)
     let last = performance.now()
     let frame = requestAnimationFrame(function tick(now) {
-      const { onSeek: seek, duration, speed: rate } = latest.current
+      const { onSeek: seek, duration, speed: rate, loadedTo: limit } = latest.current
       if (movedTo.current !== null) {
         pos = shown = movedTo.current
         movedTo.current = null
       }
-      const step = advance(pos, now - last, rate, duration)
+      const step = advance(pos, now - last, rate, duration, limit)
       last = now
       pos = step.sec
       playhead.current = step.ended ? null : pos
@@ -102,14 +115,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   }, [playing])
   const scale = size / BASE_SIZE
 
-  // null = no click yet: live mode is on exactly when the parser already has this match cached
-  const [liveChoice, setLiveEnabled] = useState<boolean | null>(null)
-  const cachedOnServer = useServerCachedPositions(String(match.match_id))
-  const liveEnabled = liveChoice ?? cachedOnServer
-
   const playersWithPos = match.players.filter((p) => p.lane_pos)
-  const positionsQuery = useMatchPositions(String(match.match_id), liveEnabled)
-  const positions = positionsQuery.data
   const livePositionsByPlayerId = useMemo(() => {
     if (!positions) return null
     const map = new Map<number, Positions['players'][number]>()
@@ -117,6 +123,17 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
     return map
   }, [positions])
   const showLive = liveEnabled && !!livePositionsByPlayerId
+  // Live mode draws a moment only once it is loaded, never the last known positions in its place
+  const showMoment = showLive && isLoadedAt(loadedTo, currentSec)
+  const stopped = showLive && loadedTo !== undefined && positionsQuery.isError && !positionsQuery.isFetching
+  const toggleLive = () => {
+    if (!liveEnabled) onSeek(sliderOnLive(currentSec, touched.current))
+    setLiveEnabled(!liveEnabled)
+  }
+  const togglePlay = () => {
+    touched.current = true
+    setPlaying(!playing)
+  }
   const parserConfigured = isParserConfigured()
   const iconSize = Math.max(8, Math.round(size / 42))
   const mapImage = mapImageForPatch(match.patch)
@@ -168,7 +185,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             )}
 
             {/* Jungle camps and lane creeps (live mode), under buildings and heroes */}
-            {showLive && (positions?.camps || positions?.laneCreeps) && (
+            {showMoment && (positions?.camps || positions?.laneCreeps) && (
               <svg className="absolute inset-0 pointer-events-none" width={size} height={size}>
                 {positions.camps?.map((c, i) => (
                   <CampMarker key={i} camp={c} sec={currentSec} mapSize={size} scale={scale} />
@@ -178,7 +195,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             )}
 
             {/* Buildings overlay (live mode), hidden once destroyed */}
-            {showLive && positions?.buildings && positions.buildings.length > 0 && (
+            {showMoment && positions?.buildings && positions.buildings.length > 0 && (
               <svg className="absolute inset-0 pointer-events-none" width={size} height={size}>
                 {positions.buildings
                   .filter((b) => b.destroyedAt == null || currentSec < b.destroyedAt)
@@ -209,7 +226,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             )}
 
             {/* Live hero icons overlay (live mode) */}
-            {showLive && (() => {
+            {showMoment && (() => {
               // Dead heroes wait at their fountain, side by side (toward the map's middle).
               const deadCount = { radiant: 0, dire: 0 }
               return (
@@ -280,11 +297,26 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
                 <div>
                   <div className="animate-pulse text-2xl mb-2">⟳</div>
                   Fetching replay &amp; parsing positions…<br />
-                  <span className="text-xs text-gray-400">First time per match: ~15-20s. Cached after that.</span>
+                  <span className="text-xs text-gray-400">The first minutes appear in a few seconds. Cached after that.</span>
                 </div>
               </div>
             )}
-            {liveEnabled && positionsQuery.isError && (
+            {showLive && !showMoment && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-gray-200 text-sm text-center px-6">
+                {stopped ? 'Not loaded' : `Loading this moment… (loaded to ${formatTime(loadedTo ?? 0)})`}
+              </div>
+            )}
+            {stopped && (
+              <div className="absolute bottom-6 inset-x-0 z-10 flex justify-center">
+                <div role="alert" className="rounded bg-gray-950/90 border border-red-900 px-3 py-1.5 text-xs text-red-300">
+                  Loading stopped at {formatTime(loadedTo)}
+                  <button onClick={() => positionsQuery.refetch()} className="ml-3 text-indigo-400 hover:text-indigo-300 underline">
+                    Retry
+                  </button>
+                </div>
+              </div>
+            )}
+            {liveEnabled && !positions && positionsQuery.isError && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-red-300 text-sm text-center px-6">
                 <div>
                   <div className="font-medium mb-1">
@@ -317,7 +349,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
         <div className="flex items-center gap-3">
           {parserConfigured && (
             <button
-              onClick={() => setLiveEnabled(!liveEnabled)}
+              onClick={toggleLive}
               disabled={positionsQuery.isLoading}
               title={
                 showLive
@@ -334,7 +366,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             </button>
           )}
           <button
-            onClick={() => setPlaying(!playing)}
+            onClick={togglePlay}
             aria-label={playing ? 'Pause replay' : 'Play replay'}
             title={playing ? 'Pause' : currentSec >= match.duration ? 'Play from the start' : 'Play'}
             className="shrink-0 w-8 h-7 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition-colors"
@@ -355,16 +387,30 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             ))}
           </select>
           <span className="text-yellow-400 font-mono text-sm w-12 text-right">{formatTime(currentSec)}</span>
-          <input
-            type="range"
-            min={0}
-            max={match.duration}
-            step={1}
-            value={currentSec}
-            onChange={(e) => seekByHand(Number(e.target.value))}
-            aria-label="Match time"
-            className="flex-1 accent-indigo-500"
-          />
+          <div className="relative flex-1 flex items-center">
+            <input
+              type="range"
+              min={0}
+              max={match.duration}
+              step={1}
+              value={currentSec}
+              onChange={(e) => seekByHand(Number(e.target.value))}
+              aria-label="Match time"
+              className="w-full accent-indigo-500"
+            />
+            {loadedTo !== undefined && (
+              <div
+                role="progressbar"
+                aria-label="Match loaded"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(loadedFraction(loadedTo, match.duration) * 100)}
+                className="absolute inset-x-0 -bottom-1 h-0.5 rounded bg-gray-800 overflow-hidden pointer-events-none"
+              >
+                <div className="h-full bg-indigo-400 transition-[width] duration-300" style={{ width: `${loadedFraction(loadedTo, match.duration) * 100}%` }} />
+              </div>
+            )}
+          </div>
           <span className="text-gray-500 font-mono text-sm w-12">{formatTime(match.duration)}</span>
         </div>
       </div>

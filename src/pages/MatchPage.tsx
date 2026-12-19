@@ -9,6 +9,7 @@ import { formatDate, formatDuration } from '../utils/formatters'
 import { buildColorMap } from '../utils/teamColors'
 import { openDotaOffset } from '../utils/kda'
 import { useLoadedPositions } from '../hooks/useMatchPositions'
+import { isLoadedAt } from '../utils/playback'
 import { NetWorthBars } from '../components/MatchDetail/NetWorthBars'
 
 export function MatchPage() {
@@ -44,6 +45,9 @@ export function MatchPage() {
   // keyed so slider and hero toggles reset when navigating to another match
   return <MatchView key={match.match_id} match={match} heroMap={heroMap} itemMap={itemMap} />
 }
+
+/** For a second the parser hasn't reached: the cards then use OpenDota's numbers. */
+const NO_STATS: Map<number, Array<[number, number, number, number]>> = new Map()
 
 function MatchView({
   match,
@@ -95,7 +99,7 @@ function MatchView({
       itemMap={itemMap}
       currentSec={currentSec + offset}
       parserSec={currentSec}
-      statsBySlot={statsBySlot}
+      statsBySlot={isLoadedAt(positions?.loadedTo, currentSec) ? statsBySlot : NO_STATS}
       xpTable={xpTable}
       visible={visible}
       onToggle={toggle}

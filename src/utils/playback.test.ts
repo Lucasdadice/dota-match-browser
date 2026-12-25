@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advance, DEFAULT_SPEED, isLoadedAt, loadedFraction, PLAYBACK_SPEEDS, playFrom, sliderOnLive } from './playback'
+import { advance, DEFAULT_SPEED, isLoadedAt, loadedFraction, PLAYBACK_SPEEDS, playFrom, onLiveTurnedOn } from './playback'
 
 describe('playback speeds', () => {
   it('offers 1x, 2x, 4x, 8x and 16x, with 8x by default', () => {
@@ -64,9 +64,12 @@ describe('while the match loads', () => {
   })
 })
 
-describe('sliderOnLive', () => {
-  it('starts an untouched slider at 0:00 and leaves a moved one', () => {
-    expect(sliderOnLive(2400, false)).toBe(0)
-    expect(sliderOnLive(600, true)).toBe(600)
+describe('onLiveTurnedOn', () => {
+  it('plays an untouched slider from 0:00 at once', () => {
+    expect(onLiveTurnedOn(2400, false)).toEqual({ sec: 0, play: true })
+  })
+
+  it('leaves a moved slider where it is, without playing', () => {
+    expect(onLiveTurnedOn(600, true)).toEqual({ sec: 600, play: false })
   })
 })

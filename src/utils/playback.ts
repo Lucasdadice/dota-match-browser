@@ -29,9 +29,12 @@ export function loadedFraction(loadedTo: number | undefined, duration: number): 
   return Math.min(1, Math.max(0, loadedTo / duration))
 }
 
-/** Where the slider goes when live positions are turned on: the start, unless it was moved by hand. */
-export function sliderOnLive(currentSec: number, touched: boolean): number {
-  return touched ? currentSec : 0
+/**
+ * What turning live positions on does: an untouched slider goes to the start and plays from there at once
+ * (holding at 0:00 until the first moment loads); a slider moved by hand stays put and waits for Play.
+ */
+export function onLiveTurnedOn(currentSec: number, touched: boolean): { sec: number; play: boolean } {
+  return touched ? { sec: currentSec, play: false } : { sec: 0, play: true }
 }
 
 /** Where Play starts: the beginning when the slider is at the end (as the page opens), else where the slider is. */

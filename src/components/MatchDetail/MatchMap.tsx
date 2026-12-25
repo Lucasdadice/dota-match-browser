@@ -9,7 +9,7 @@ import { isParserConfigured, useMatchPositions, useServerCachedPositions } from 
 import { useSquareSize } from '../../hooks/useSquareSize'
 import { healthAt } from '../../utils/health'
 import { deathAt, FOUNTAIN } from '../../utils/death'
-import { advance, DEFAULT_SPEED, isLoadedAt, loadedFraction, PLAYBACK_SPEEDS, playFrom, sliderOnLive, type PlaybackSpeed } from '../../utils/playback'
+import { advance, DEFAULT_SPEED, isLoadedAt, loadedFraction, PLAYBACK_SPEEDS, playFrom, onLiveTurnedOn, type PlaybackSpeed } from '../../utils/playback'
 import { campColor, campCountAt, laneCreepsBetween, type LaneCreepRow } from '../../utils/creeps'
 
 /** The size every overlay used to be drawn at; overlay sizes scale from it. */
@@ -127,7 +127,14 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   const showMoment = showLive && isLoadedAt(loadedTo, currentSec)
   const stopped = showLive && loadedTo !== undefined && positionsQuery.isError && !positionsQuery.isFetching
   const toggleLive = () => {
-    if (!liveEnabled) onSeek(sliderOnLive(currentSec, touched.current))
+    if (!liveEnabled) {
+      const start = onLiveTurnedOn(currentSec, touched.current)
+      onSeek(start.sec)
+      if (start.play) {
+        touched.current = true
+        setPlaying(true)
+      }
+    }
     setLiveEnabled(!liveEnabled)
   }
   const togglePlay = () => {

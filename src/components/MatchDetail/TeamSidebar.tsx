@@ -8,6 +8,7 @@ import { kdaAt } from '../../utils/kda'
 import { estimateInventory } from '../../utils/inventory'
 import { useElementSize } from '../../hooks/useElementSize'
 import { netWorthAt } from '../../utils/netWorth'
+import { tpAt, tpSweep, tpTitle, type TpRow } from '../../utils/tp'
 
 interface Props {
   team: 'radiant' | 'dire'
@@ -19,6 +20,8 @@ interface Props {
   /** The slider's own second, the parser's timeline. */
   parserSec: number
   statsBySlot: Map<number, Array<[number, number, number, number]>>
+  /** The parser's TP rows per player slot; empty when the match has none. */
+  tpBySlot: Map<number, TpRow[]>
   xpTable: number[] | undefined
   visible: Set<number>
   onToggle: (slot: number) => void
@@ -31,7 +34,7 @@ interface Props {
 const BASE_CARD_WIDTH = 340
 const BASE_CARD_HEIGHT = 150
 
-export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, parserSec, statsBySlot, xpTable, visible, onToggle, colorMap, aboveCards }: Props) {
+export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, parserSec, statsBySlot, tpBySlot, xpTable, visible, onToggle, colorMap, aboveCards }: Props) {
   const radiant = team === 'radiant'
   const players = match.players
     .filter((p) => isRadiant(p.player_slot) === radiant)
@@ -75,6 +78,7 @@ export function TeamSidebar({ team, match, heroMap, itemMap, currentSec, parserS
             hasTimeData={hasTimeData}
             duration={match.duration}
             parserStat={sampleAt(statsBySlot.get(p.player_slot), parserSec)}
+            tp={tpAt(tpBySlot.get(p.player_slot), parserSec)}
             xpTable={xpTable}
             scale={scale}
             color={colorMap.get(p.player_slot) ?? '#fff'}
@@ -95,6 +99,7 @@ function PlayerCard({
   hasTimeData,
   duration,
   parserStat,
+  tp,
   xpTable,
   scale,
   color,
@@ -109,6 +114,8 @@ function PlayerCard({
   duration: number
   /** [second, level, xp, gold] from the parser at the slider's second, when the match has it. */
   parserStat: [number, number, number, number] | null
+  /** The TP scroll at the slider's second, from the parser; null when the match has no TP rows. */
+  tp: ReturnType<typeof tpAt>
   xpTable: number[] | undefined
   scale: number
   color: string
@@ -193,6 +200,14 @@ function PlayerCard({
             Neutral
           </span>
           <Slot itemKey={inv.neutral} itemMap={itemMap} size={itemSize} round />
+          {tp && (
+            <>
+              <span className="text-gray-600 uppercase tracking-wider" style={{ fontSize: px(9), marginLeft: px(10) }}>
+                TP
+              </span>
+              <TpSlot tp={tp} itemMap={itemMap} size={itemSize} scale={scale} />
+            </>
+          )}
         </SlotRow>
       </div>
     </button>
@@ -250,6 +265,55 @@ function Slot({
       title={item?.dname ?? itemKey ?? 'Empty'}
       className={round ? 'rounded-full' : ''}
     />
+  )
+}
+
+/** The TP scroll slot, like the game's: charges in the corner, a dark clockwise sweep and the seconds left while it cools down. */
+function TpSlot({
+  tp,
+  itemMap,
+  size,
+  scale,
+}: {
+  tp: { charges: number; cooldownLeft: number }
+  itemMap: Map<string, Item> | undefined
+  size: number
+  scale: number
+}) {
+  const item = itemMap?.get('tpscroll')
+  const title = tpTitle(tp, item?.dname ?? 'Town Portal Scroll')
+  if (tp.charges <= 0) {
+    return (
+      <span title={title} className="opacity-40">
+        <ItemIcon itemKey="0" size={size} />
+      </span>
+    )
+  }
+  const sweep = tpSweep(tp.cooldownLeft)
+  return (
+    <span title={title} className="relative inline-block" style={{ width: size, height: Math.round(size * 0.75) }}>
+      <ItemIcon itemKey="tpscroll" imgPath={item?.img} size={size} title={title} />
+      {sweep > 0 && (
+        <span
+          className="absolute inset-0 rounded flex items-center justify-center font-mono text-white"
+          style={{
+            background: `conic-gradient(rgba(0,0,0,0.7) ${sweep * 360}deg, transparent 0)`,
+            fontSize: Math.round(11 * scale),
+            textShadow: '0 0 2px #000',
+          }}
+        >
+          {Math.ceil(tp.cooldownLeft)}
+        </span>
+      )}
+      {tp.charges > 1 && (
+        <span
+          className="absolute right-0 bottom-0 font-mono text-white leading-none"
+          style={{ fontSize: Math.round(9 * scale), padding: 1, textShadow: '0 0 2px #000' }}
+        >
+          {tp.charges}
+        </span>
+      )}
+    </span>
   )
 }
 

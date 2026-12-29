@@ -1,7 +1,10 @@
 import type { Positions } from '../api/positions'
 
-/** A stretch of the match: the seconds from..to of every row list, and all buildings as known at `to`. */
-export type Segment = Pick<Positions, 'tickRate' | 'players' | 'buildings' | 'laneCreeps' | 'camps'> & {
+/**
+ * A stretch of the match: the seconds from..to of every row list, and all buildings, Aegis holdings
+ * and wards as known at `to`.
+ */
+export type Segment = Pick<Positions, 'tickRate' | 'players' | 'buildings' | 'laneCreeps' | 'camps' | 'roshan' | 'aegis' | 'wards'> & {
   from: number
   to: number
 }
@@ -31,6 +34,9 @@ export function joinSegment(prev: Positions | undefined, matchId: number, segmen
     buildings: segment.buildings,
     laneCreeps: [...(prev?.laneCreeps ?? []), ...(segment.laneCreeps ?? [])],
     camps: segment.camps?.map((c, i) => ({ ...c, alive: [...(prev?.camps?.[i]?.alive ?? []), ...c.alive] })),
+    roshan: segment.roshan ? [...(prev?.roshan ?? []), ...segment.roshan] : prev?.roshan,
+    aegis: segment.aegis,
+    wards: segment.wards,
   }
 }
 

@@ -4,7 +4,7 @@ export type LaneCreepRow = [number, number[], number[]]
 export type CampType = 'small' | 'medium' | 'large' | 'ancient'
 
 /** Index of the last row whose second is at or before `sec`, or -1. Rows are sorted by second. */
-function lastAtOrBefore(rows: ReadonlyArray<readonly [number, ...unknown[]]>, sec: number): number {
+export function lastAtOrBefore(rows: ReadonlyArray<readonly [number, ...unknown[]]>, sec: number): number {
   if (rows.length === 0 || sec < rows[0][0]) return -1
   let lo = 0
   let hi = rows.length - 1

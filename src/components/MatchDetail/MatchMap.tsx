@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createWheelStepper } from '../../utils/wheelStep'
 import type { Hero, Match } from '../../api/types'
 import { HeroIcon } from '../common/HeroIcon'
-import { coordToSvg, lanePostToHeatPoints, mapImageForPatch } from '../../utils/mapCoords'
+import { coordToSvg, MAP_WORLD, mapImageForPatch } from '../../utils/mapCoords'
 import { formatTime, isRadiant } from '../../utils/formatters'
 import type { Positions } from '../../api/positions'
 import { isParserConfigured, useMatchPositions, useServerCachedPositions } from '../../hooks/useMatchPositions'
@@ -11,12 +11,20 @@ import { healthAt } from '../../utils/health'
 import { deathAt, FOUNTAIN } from '../../utils/death'
 import { advance, DEFAULT_SPEED, isLoadedAt, loadedFraction, PLAYBACK_SPEEDS, playFrom, onLiveTurnedOn, type PlaybackSpeed } from '../../utils/playback'
 import { campColor, campCountAt, laneCreepsBetween, type LaneCreepRow } from '../../utils/creeps'
+import { roshanAt, type RoshanState } from '../../utils/roshan'
+import { aegisAt } from '../../utils/aegis'
+import { wardsAt, type Ward } from '../../utils/wards'
 
 /** The size every overlay used to be drawn at; overlay sizes scale from it. */
 const BASE_SIZE = 520
 
 function slotToParserPlayerId(slot: number): number {
   return slot < 128 ? slot : slot - 128 + 5
+}
+
+/** Parser playerId (Dire 5-9) back to the match's player_slot (Dire 128-132). */
+function parserPlayerIdToSlot(playerId: number): number {
+  return playerId < 5 ? playerId : playerId - 5 + 128
 }
 
 function positionAt(positions: Array<[number, number, number]>, second: number): [number, number] | null {
@@ -115,7 +123,6 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   }, [playing])
   const scale = size / BASE_SIZE
 
-  const playersWithPos = match.players.filter((p) => p.lane_pos)
   const livePositionsByPlayerId = useMemo(() => {
     if (!positions) return null
     const map = new Map<number, Positions['players'][number]>()
@@ -169,26 +176,12 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             >
               {mapImage.name} map: Oldgrowth · © Valve
             </a>
-            {playersWithPos.length === 0 && !showLive && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-gray-400 text-sm text-center px-6">
-                No position data.<br />Match may not be parsed by OpenDota.
+            {!liveEnabled && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/50 text-gray-300 text-sm text-center px-6">
+                {parserConfigured
+                  ? <span>Press <strong className="text-white">Live positions</strong> to watch the match on the map.</span>
+                  : 'Positions aren’t available: no replay parser is set up.'}
               </div>
-            )}
-
-            {/* Heatmap overlay (aggregate mode) */}
-            {!showLive && playersWithPos.length > 0 && (
-              <svg className="absolute inset-0 pointer-events-none" width={size} height={size}>
-                {match.players
-                  .filter((p) => p.lane_pos && visible.has(p.player_slot))
-                  .map((player) => (
-                    <HeroHeatLayer
-                      key={player.player_slot}
-                      lanePos={player.lane_pos!}
-                      color={colorMap.get(player.player_slot) ?? '#fff'}
-                      mapSize={size}
-                    />
-                  ))}
-              </svg>
             )}
 
             {/* Jungle camps and lane creeps (live mode), under buildings and heroes */}
@@ -231,6 +224,39 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
                   })}
               </svg>
             )}
+
+            {/* Wards (live mode), over buildings and under heroes; hovering one shows its vision */}
+            {showMoment && positions?.wards && (
+              <svg className="absolute inset-0 pointer-events-none" width={size} height={size}>
+                {wardsAt(positions.wards, currentSec).map((w) => (
+                  <WardMarker key={`${w.placedAt}:${w.x}:${w.y}:${w.type}`} ward={w} mapSize={size} iconSize={iconSize} />
+                ))}
+              </svg>
+            )}
+
+            {/* Roshan and the Aegis countdown (live mode), under heroes */}
+            {showMoment && (() => {
+              const roshan = roshanAt(positions?.roshan, currentSec, match.patch, match.game_mode)
+              if (!roshan) return null
+              const aegis = aegisAt(positions?.aegis, currentSec, match.game_mode)
+              const holder = aegis && match.players.find((p) => p.player_slot === parserPlayerIdToSlot(aegis.playerId))
+              const left = coordToSvg(roshan.x, 'x', size)
+              return (
+                <div className="absolute inset-0 pointer-events-none">
+                  <div className="absolute" style={{ left, top: coordToSvg(roshan.y, 'y', size), transform: 'translate(-50%, -50%)' }}>
+                    <RoshanMarker roshan={roshan} sec={currentSec} iconSize={iconSize} />
+                    {aegis && (
+                      <AegisBadge
+                        hero={holder ? heroMap?.get(holder.hero_id) : undefined}
+                        left={aegis.left}
+                        iconSize={iconSize}
+                        side={left > size * 0.75 ? 'left' : 'right'}
+                      />
+                    )}
+                  </div>
+                </div>
+              )
+            })()}
 
             {/* Live hero icons overlay (live mode) */}
             {showMoment && (() => {
@@ -333,11 +359,11 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
                   </div>
                   <div className="text-xs text-red-400/80">
                     {(positionsQuery.error as Error & { code?: string }).code === 'replay_unavailable'
-                      ? 'Valve expires replays ~2 weeks after the match. Heatmap is still available.'
+                      ? 'Valve expires replays ~2 weeks after the match.'
                       : String((positionsQuery.error as Error).message)}
                   </div>
                   <button onClick={() => setLiveEnabled(false)} className="mt-2 text-xs text-indigo-400 hover:text-indigo-300 underline">
-                    Back to heatmap
+                    Back
                   </button>
                 </div>
               </div>
@@ -358,13 +384,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             <button
               onClick={toggleLive}
               disabled={positionsQuery.isLoading}
-              title={
-                showLive
-                  ? `Parsed from replay · ${positions?.players.length ?? 0} heroes`
-                  : playersWithPos.length > 0
-                    ? 'Showing the heatmap: full-game movement, not time-specific.'
-                    : undefined
-              }
+              title={showLive ? `Parsed from replay · ${positions?.players.length ?? 0} heroes` : 'Parse the replay and watch the match on the map'}
               className={`shrink-0 px-3 py-1 rounded text-xs font-medium transition-colors disabled:opacity-50 ${
                 showLive ? 'bg-indigo-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
               }`}
@@ -422,35 +442,6 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
         </div>
       </div>
     </div>
-  )
-}
-
-function HeroHeatLayer({
-  lanePos,
-  color,
-  mapSize,
-}: {
-  lanePos: Record<string, Record<string, number>>
-  color: string
-  mapSize: number
-}) {
-  const points = useMemo(() => lanePostToHeatPoints(lanePos), [lanePos])
-  const maxCount = useMemo(() => Math.max(...points.map((p) => p.count), 1), [points])
-  const r = (3.5 * mapSize) / BASE_SIZE
-
-  return (
-    <g>
-      {points.map((pt, i) => (
-        <circle
-          key={i}
-          cx={coordToSvg(pt.x, 'x', mapSize)}
-          cy={coordToSvg(pt.y, 'y', mapSize)}
-          r={r}
-          fill={color}
-          fillOpacity={Math.max(0.04, Math.min(pt.count / maxCount, 0.85))}
-        />
-      ))}
-    </g>
   )
 }
 
@@ -532,6 +523,113 @@ function LaneCreeps({
       <path d={dots(teams[0])} fill="#4ade80" />
       <path d={dots(teams[1])} fill="#f87171" />
     </g>
+  )
+}
+
+/**
+ * Vision in world units, from the game's unit data for 7.42: an observer ward sees 1600 by day and
+ * night (m_iDayTimeVisionRange / m_iNightTimeVisionRange in the replay), a sentry reveals
+ * invisible units within 900 (item_ward_sentry's true_sight_range).
+ */
+const WARD_VISION = { observer: 1600, sentry: 900 }
+const WARD_COLORS = { observer: '#facc15', sentry: '#60a5fa' }
+
+/** A ward in its type's colour, ringed in its team's; its vision circle shows while hovered. */
+function WardMarker({ ward, mapSize, iconSize }: { ward: Ward; mapSize: number; iconSize: number }) {
+  const cx = coordToSvg(ward.x, 'x', mapSize)
+  const cy = coordToSvg(ward.y, 'y', mapSize)
+  const r = (iconSize * 0.55) / 2
+  const vision = (WARD_VISION[ward.type] / (MAP_WORLD.maxX - MAP_WORLD.minX)) * mapSize
+  const color = WARD_COLORS[ward.type]
+  return (
+    <g className="group" style={{ pointerEvents: 'auto' }}>
+      <circle
+        cx={cx}
+        cy={cy}
+        r={vision}
+        fill={color}
+        fillOpacity={0.15}
+        stroke={color}
+        strokeOpacity={0.85}
+        strokeWidth={1.5}
+        className="opacity-0 group-hover:opacity-100"
+        style={{ pointerEvents: 'none' }}
+      />
+      <circle cx={cx} cy={cy} r={r} fill={color} stroke={ward.team === 2 ? '#10b981' : '#ef4444'} strokeWidth={1.5} />
+      <circle cx={cx} cy={cy} r={r * 0.35} fill="#0f172a" style={{ pointerEvents: 'none' }} />
+      <title>{ward.type === 'observer' ? 'Observer ward' : 'Sentry ward'}</title>
+    </g>
+  )
+}
+
+/**
+ * Roshan in his pit. Dead, he is greyed where he fell and counts down to the earliest respawn;
+ * inside the respawn window he pulses and counts down to the latest. Turbo shows no window.
+ */
+function RoshanMarker({ roshan, sec, iconSize }: { roshan: RoshanState; sec: number; iconSize: number }) {
+  const w = !roshan.alive ? roshan.window : null
+  const inWindow = !!w && sec >= w.minAt && sec < w.maxAt
+  const countdown = !w ? null : sec < w.minAt ? w.minAt - sec : inWindow ? w.maxAt - sec : null
+  const label = roshan.alive
+    ? 'Roshan, alive'
+    : w && sec < w.minAt
+      ? `Roshan, dead. Respawns in ${formatTime(w.minAt - sec)} to ${formatTime(w.maxAt - sec)}`
+      : inWindow
+        ? `Roshan, dead. Respawns within ${formatTime(w.maxAt - sec)}`
+        : 'Roshan, dead'
+  return (
+    <div className="relative" role="img" aria-label={label} title={label}>
+      <div
+        className={inWindow ? 'animate-pulse' : undefined}
+        style={{ filter: roshan.alive ? undefined : 'grayscale(1) brightness(0.6)' }}
+      >
+        <RoshanIcon size={iconSize} />
+      </div>
+      {countdown !== null && (
+        <span
+          className="absolute left-1/2 -translate-x-1/2 font-mono font-bold text-white whitespace-nowrap"
+          style={{ top: '100%', fontSize: Math.max(9, Math.round(iconSize * 0.45)), textShadow: '0 1px 3px #000, 0 0 2px #000' }}
+        >
+          {formatTime(countdown)}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** Roshan's head: a dark red disc with two horns. */
+function RoshanIcon({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.6))' }}>
+      <circle cx="16" cy="17" r="13" fill="#7c2d12" stroke="#fbbf24" strokeWidth="2" />
+      <path d="M8 12 C5 8 5 4 7 2 C8 6 10 8 12 9 Z" fill="#fde68a" />
+      <path d="M24 12 C27 8 27 4 25 2 C24 6 22 8 20 9 Z" fill="#fde68a" />
+      <circle cx="12" cy="16" r="2" fill="#fbbf24" />
+      <circle cx="20" cy="16" r="2" fill="#fbbf24" />
+      <path d="M11 23 Q16 26 21 23" stroke="#fde68a" strokeWidth="2" fill="none" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** Next to Roshan: the Aegis holder's hero and the time the Aegis has left. */
+function AegisBadge({ hero, left, iconSize, side }: { hero: Hero | undefined; left: number; iconSize: number; side: 'left' | 'right' }) {
+  const heroSize = Math.round(iconSize * 0.7)
+  const label = `Aegis: ${hero?.localized_name ?? 'unknown hero'}, ${formatTime(left)} left`
+  return (
+    <div
+      role="img"
+      aria-label={label}
+      title={label}
+      className="absolute top-1/2 -translate-y-1/2 flex items-center gap-1 rounded bg-gray-950/80 ring-1 ring-amber-400/70 px-1 py-0.5"
+      style={side === 'right' ? { left: 'calc(100% + 4px)' } : { right: 'calc(100% + 4px)' }}
+    >
+      <div className="rounded-sm overflow-hidden" style={{ width: heroSize, height: heroSize }}>
+        <HeroIcon hero={hero} size={heroSize} />
+      </div>
+      <span className="font-mono font-bold text-amber-300 whitespace-nowrap" style={{ fontSize: Math.max(9, Math.round(iconSize * 0.45)) }}>
+        {formatTime(left)}
+      </span>
+    </div>
   )
 }
 

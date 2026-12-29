@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { tpAt, tpSweep, tpTitle, type TpRow } from './tp'
 
-// Keeper of the Light in match 9060754588: a use at 327, the slot empty at 414, a new scroll at 529
-const rows: TpRow[] = [[0, 1, 0], [327, 2, 407], [330, 1, 407], [414, 0, 414], [529, 1, 575]]
+// Keeper of the Light's rows from the parser, match 9060754588, 0 to 9:59
+const rows: TpRow[] = [
+  [0, 1, 0], [302, 2, 302], [327, 2, 407], [330, 1, 407], [412, 1, 491], [415, 0, 415],
+  [475, 1, 491], [496, 1, 575], [499, 0, 499], [529, 1, 575], [597, 2, 597],
+]
 
 describe('tpAt', () => {
   it('is null with no rows or before the first', () => {

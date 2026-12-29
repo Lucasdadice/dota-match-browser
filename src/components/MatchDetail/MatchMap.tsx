@@ -548,9 +548,10 @@ function WardMarker({ ward, mapSize, iconSize }: { ward: Ward; mapSize: number; 
         cy={cy}
         r={vision}
         fill={color}
-        fillOpacity={0.12}
+        fillOpacity={0.15}
         stroke={color}
-        strokeOpacity={0.5}
+        strokeOpacity={0.85}
+        strokeWidth={1.5}
         className="opacity-0 group-hover:opacity-100"
         style={{ pointerEvents: 'none' }}
       />
@@ -571,9 +572,11 @@ function RoshanMarker({ roshan, sec, iconSize }: { roshan: RoshanState; sec: num
   const countdown = !w ? null : sec < w.minAt ? w.minAt - sec : inWindow ? w.maxAt - sec : null
   const label = roshan.alive
     ? 'Roshan, alive'
-    : w
-      ? `Roshan, dead. Respawns in ${formatTime(Math.max(0, w.minAt - sec))} to ${formatTime(Math.max(0, w.maxAt - sec))}`
-      : 'Roshan, dead'
+    : w && sec < w.minAt
+      ? `Roshan, dead. Respawns in ${formatTime(w.minAt - sec)} to ${formatTime(w.maxAt - sec)}`
+      : inWindow
+        ? `Roshan, dead. Respawns within ${formatTime(w.maxAt - sec)}`
+        : 'Roshan, dead'
   return (
     <div className="relative" role="img" aria-label={label} title={label}>
       <div

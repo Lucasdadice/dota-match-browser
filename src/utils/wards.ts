@@ -7,3 +7,8 @@ export interface Ward {
   placedAt: number
   goneAt: number | null
 }
+
+/** The wards standing at `sec`. */
+export function wardsAt(wards: Ward[] | undefined, sec: number): Ward[] {
+  return wards?.filter((w) => w.placedAt <= sec && (w.goneAt == null || sec < w.goneAt)) ?? []
+}

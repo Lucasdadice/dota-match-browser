@@ -46,10 +46,6 @@ export interface AbilityUseEntry {
   level: number
 }
 
-export interface LanePos {
-  [x: string]: { [y: string]: number }
-}
-
 export interface TeamfightPlayer {
   deaths: number
   buybacks: number
@@ -129,7 +125,6 @@ export interface MatchPlayer {
   lh_t?: number[]
   dn_t?: number[]
   times?: number[]
-  lane_pos?: LanePos
   personaname?: string
   name?: string
   isRadiant: boolean

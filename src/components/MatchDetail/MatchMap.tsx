@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createWheelStepper } from '../../utils/wheelStep'
 import type { Hero, Match } from '../../api/types'
 import { HeroIcon } from '../common/HeroIcon'
-import { coordToSvg, lanePostToHeatPoints, MAP_WORLD, mapImageForPatch } from '../../utils/mapCoords'
+import { coordToSvg, MAP_WORLD, mapImageForPatch } from '../../utils/mapCoords'
 import { formatTime, isRadiant } from '../../utils/formatters'
 import type { Positions } from '../../api/positions'
 import { isParserConfigured, useMatchPositions, useServerCachedPositions } from '../../hooks/useMatchPositions'
@@ -123,7 +123,6 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   }, [playing])
   const scale = size / BASE_SIZE
 
-  const playersWithPos = match.players.filter((p) => p.lane_pos)
   const livePositionsByPlayerId = useMemo(() => {
     if (!positions) return null
     const map = new Map<number, Positions['players'][number]>()
@@ -177,26 +176,12 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             >
               {mapImage.name} map: Oldgrowth · © Valve
             </a>
-            {playersWithPos.length === 0 && !showLive && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-gray-400 text-sm text-center px-6">
-                No position data.<br />Match may not be parsed by OpenDota.
+            {!liveEnabled && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/50 text-gray-300 text-sm text-center px-6">
+                {parserConfigured
+                  ? <span>Press <strong className="text-white">Live positions</strong> to watch the match on the map.</span>
+                  : 'Positions aren’t available: no replay parser is set up.'}
               </div>
-            )}
-
-            {/* Heatmap overlay (aggregate mode) */}
-            {!showLive && playersWithPos.length > 0 && (
-              <svg className="absolute inset-0 pointer-events-none" width={size} height={size}>
-                {match.players
-                  .filter((p) => p.lane_pos && visible.has(p.player_slot))
-                  .map((player) => (
-                    <HeroHeatLayer
-                      key={player.player_slot}
-                      lanePos={player.lane_pos!}
-                      color={colorMap.get(player.player_slot) ?? '#fff'}
-                      mapSize={size}
-                    />
-                  ))}
-              </svg>
             )}
 
             {/* Jungle camps and lane creeps (live mode), under buildings and heroes */}
@@ -374,11 +359,11 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
                   </div>
                   <div className="text-xs text-red-400/80">
                     {(positionsQuery.error as Error & { code?: string }).code === 'replay_unavailable'
-                      ? 'Valve expires replays ~2 weeks after the match. Heatmap is still available.'
+                      ? 'Valve expires replays ~2 weeks after the match.'
                       : String((positionsQuery.error as Error).message)}
                   </div>
                   <button onClick={() => setLiveEnabled(false)} className="mt-2 text-xs text-indigo-400 hover:text-indigo-300 underline">
-                    Back to heatmap
+                    Back
                   </button>
                 </div>
               </div>
@@ -399,13 +384,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
             <button
               onClick={toggleLive}
               disabled={positionsQuery.isLoading}
-              title={
-                showLive
-                  ? `Parsed from replay · ${positions?.players.length ?? 0} heroes`
-                  : playersWithPos.length > 0
-                    ? 'Showing the heatmap: full-game movement, not time-specific.'
-                    : undefined
-              }
+              title={showLive ? `Parsed from replay · ${positions?.players.length ?? 0} heroes` : 'Parse the replay and watch the match on the map'}
               className={`shrink-0 px-3 py-1 rounded text-xs font-medium transition-colors disabled:opacity-50 ${
                 showLive ? 'bg-indigo-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
               }`}
@@ -463,35 +442,6 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
         </div>
       </div>
     </div>
-  )
-}
-
-function HeroHeatLayer({
-  lanePos,
-  color,
-  mapSize,
-}: {
-  lanePos: Record<string, Record<string, number>>
-  color: string
-  mapSize: number
-}) {
-  const points = useMemo(() => lanePostToHeatPoints(lanePos), [lanePos])
-  const maxCount = useMemo(() => Math.max(...points.map((p) => p.count), 1), [points])
-  const r = (3.5 * mapSize) / BASE_SIZE
-
-  return (
-    <g>
-      {points.map((pt, i) => (
-        <circle
-          key={i}
-          cx={coordToSvg(pt.x, 'x', mapSize)}
-          cy={coordToSvg(pt.y, 'y', mapSize)}
-          r={r}
-          fill={color}
-          fillOpacity={Math.max(0.04, Math.min(pt.count / maxCount, 0.85))}
-        />
-      ))}
-    </g>
   )
 }
 

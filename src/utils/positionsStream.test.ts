@@ -48,6 +48,15 @@ describe('joinSegment', () => {
     expect(joined.buildings).toEqual([tower(3)])
   })
 
+  it('appends TP rows, and leaves them missing when an older parser sends none', () => {
+    const withTp = (seg: Segment, tp: Array<[number, number, number]>): Segment => ({
+      ...seg, players: seg.players.map((p) => (p.playerId === 0 ? { ...p, tp } : p)),
+    })
+    const joined = joinSegment(joinSegment(undefined, 42, withTp(first, [[0, 1, 0]])), 42, withTp(second, [[2, 1, 82]]))
+    expect(joined.players[0].tp).toEqual([[0, 1, 0], [2, 1, 82]])
+    expect(joined.players[1].tp).toBeUndefined()
+  })
+
   it('adds a player first seen in a later segment', () => {
     const joined = joinSegment(joinSegment(undefined, 42, first), 42, second)
     expect(joined.players.map((p) => p.playerId)).toEqual([0, 1])

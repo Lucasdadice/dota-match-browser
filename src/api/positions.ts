@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { CampType, LaneCreepRow } from '../utils/creeps'
 import type { RoshanRow } from '../utils/roshan'
+import type { TpRow } from '../utils/tp'
 import type { Ward } from '../utils/wards'
 import { joinSegment, readLines, type Segment } from '../utils/positionsStream'
 
@@ -16,6 +17,7 @@ export interface Positions {
     positions: Array<[number, number, number]> // [second, x, y]
     health?: Array<[number, number, number]> // [second, hp, maxHp]; missing in older parses
     stats?: Array<[number, number, number, number]> // [second, level, xp, gold]; missing in older parses
+    tp?: TpRow[] // [second, charges, cooldownEnd]; missing in older parses
   }>
   buildings?: Array<{
     type: 'tower' | 'barracks'

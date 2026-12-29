@@ -23,6 +23,7 @@ export function joinSegment(prev: Positions | undefined, matchId: number, segmen
       positions: [...before.positions, ...p.positions],
       health: [...(before.health ?? []), ...(p.health ?? [])],
       stats: [...(before.stats ?? []), ...(p.stats ?? [])],
+      ...(before.tp || p.tp ? { tp: [...(before.tp ?? []), ...(p.tp ?? [])] } : {}),
     } : p)
   }
   return {

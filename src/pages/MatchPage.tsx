@@ -11,6 +11,7 @@ import { openDotaOffset } from '../utils/kda'
 import { useLoadedPositions } from '../hooks/useMatchPositions'
 import { isLoadedAt } from '../utils/playback'
 import { NetWorthBars } from '../components/MatchDetail/NetWorthBars'
+import type { TpRow } from '../utils/tp'
 
 export function MatchPage() {
   const { matchId } = useParams<{ matchId: string }>()
@@ -48,6 +49,7 @@ export function MatchPage() {
 
 /** For a second the parser hasn't reached: the cards then use OpenDota's numbers. */
 const NO_STATS: Map<number, Array<[number, number, number, number]>> = new Map()
+const NO_TP: Map<number, TpRow[]> = new Map()
 
 function MatchView({
   match,
@@ -80,6 +82,13 @@ function MatchView({
     }
     return map
   }, [positions])
+  const tpBySlot = useMemo(() => {
+    const map = new Map<number, TpRow[]>()
+    for (const p of positions?.players ?? []) {
+      if (p.tp) map.set(p.playerId < 5 ? p.playerId : p.playerId - 5 + 128, p.tp)
+    }
+    return map
+  }, [positions])
   const [visible, setVisible] = useState<Set<number>>(() => new Set(match.players.map((p) => p.player_slot)))
   const colorMap = useMemo(() => buildColorMap(match), [match])
 
@@ -100,6 +109,7 @@ function MatchView({
       currentSec={currentSec + offset}
       parserSec={currentSec}
       statsBySlot={isLoadedAt(positions?.loadedTo, currentSec) ? statsBySlot : NO_STATS}
+      tpBySlot={isLoadedAt(positions?.loadedTo, currentSec) ? tpBySlot : NO_TP}
       xpTable={xpTable}
       visible={visible}
       onToggle={toggle}

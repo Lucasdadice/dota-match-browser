@@ -61,6 +61,23 @@ describe('joinSegment', () => {
     expect(prev).toEqual(before)
   })
 
+  it('appends Roshan rows and replaces the Aegis holdings and wards', () => {
+    const ward = (x: number) => ({ type: 'observer' as const, team: 2, x, y: 140, placedAt: 0, goneAt: null })
+    const a: Segment = { ...first, roshan: [[900, 101, 151, 0]], aegis: [{ playerId: 3, from: 905, to: null }], wards: [ward(90)] }
+    const b: Segment = { ...second, roshan: [[1400, 160, 95, 1]], aegis: [{ playerId: 3, from: 905, to: 1010 }], wards: [ward(90), ward(95)] }
+    const joined = joinSegment(joinSegment(undefined, 42, a), 42, b)
+    expect(joined.roshan).toEqual([[900, 101, 151, 0], [1400, 160, 95, 1]])
+    expect(joined.aegis).toEqual(b.aegis)
+    expect(joined.wards).toEqual(b.wards)
+  })
+
+  it('leaves Roshan, the Aegis and wards missing when an older parser sends none', () => {
+    const joined = joinSegment(joinSegment(undefined, 42, first), 42, second)
+    expect(joined.roshan).toBeUndefined()
+    expect(joined.aegis).toBeUndefined()
+    expect(joined.wards).toBeUndefined()
+  })
+
   it('skips a segment that is already loaded', () => {
     const prev = joinSegment(joinSegment(undefined, 42, first), 42, second)
     expect(joinSegment(prev, 42, first)).toBe(prev)

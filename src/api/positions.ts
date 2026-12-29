@@ -1,5 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { CampType, LaneCreepRow } from '../utils/creeps'
+import type { RoshanRow } from '../utils/roshan'
+import type { Ward } from '../utils/wards'
 import { joinSegment, readLines, type Segment } from '../utils/positionsStream'
 
 export interface Positions {
@@ -33,6 +35,12 @@ export interface Positions {
     y: number
     alive: Array<[number, number]>
   }>
+  /** Roshan's rows: first sight, each death, respawn and walk between pits. Missing in older parses. */
+  roshan?: RoshanRow[]
+  /** One row per Aegis holding; `to` is null while held. Missing in older parses. */
+  aegis?: Array<{ playerId: number; from: number; to: number | null }>
+  /** Every ward placed so far. Missing in older parses. */
+  wards?: Ward[]
 }
 
 export interface PositionsError {

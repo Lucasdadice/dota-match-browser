@@ -52,7 +52,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   // The last second live mode can show while the match loads (NOT_LOADED: none yet); undefined = no limit
   const loadedTo = !liveEnabled ? undefined : positions ? positions.loadedTo : positionsQuery.isFetching ? NOT_LOADED : undefined
   // The slider's first second: pre-game's start with live positions on, else 0:00
-  const start = timelineStart(positions, liveEnabled)
+  const start = timelineStart(positions, liveEnabled, positionsQuery.isFetching)
 
   // Mouse wheel over the slider panel: one game second per notch, up = forward. A native,
   // non-passive listener, because React's onWheel can't stop the page from scrolling.
@@ -105,12 +105,12 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
     latest.current.onSeek(shown)
     let last = performance.now()
     let frame = requestAnimationFrame(function tick(now) {
-      const { onSeek: seek, duration, speed: rate, loadedTo: limit } = latest.current
+      const { onSeek: seek, duration, speed: rate, loadedTo: limit, start: first } = latest.current
       if (movedTo.current !== null) {
         pos = shown = movedTo.current
         movedTo.current = null
       }
-      const step = advance(pos, now - last, rate, duration, limit)
+      const step = advance(pos, now - last, rate, duration, limit, first)
       last = now
       pos = step.sec
       playhead.current = step.ended ? null : pos
@@ -140,7 +140,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   const stopped = showLive && loadedTo !== undefined && positionsQuery.isError && !positionsQuery.isFetching
   const toggleLive = () => {
     if (!liveEnabled) {
-      const start = onLiveTurnedOn(currentSec, touched.current, timelineStart(positions, true))
+      const start = onLiveTurnedOn(currentSec, touched.current, timelineStart(positions, true, true))
       onSeek(start.sec)
       if (start.play) {
         touched.current = true

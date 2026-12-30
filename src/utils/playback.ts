@@ -8,6 +8,7 @@ export const DEFAULT_SPEED: PlaybackSpeed = 8
 /**
  * Where the replay is after `elapsedMs` of real time at `speed`; it ends at the match's last second.
  * While the match loads, it waits at `loadedTo` (or where it is, if that is later) without ending.
+ * It never goes back before `start`: a slider waiting before the data's first second plays on from there.
  */
 export function advance(
   sec: number,
@@ -15,8 +16,10 @@ export function advance(
   speed: number,
   duration: number,
   loadedTo = Infinity,
+  start = -Infinity,
 ): { sec: number; ended: boolean } {
-  const next = Math.min(sec + (elapsedMs / 1000) * speed, Math.max(sec, loadedTo))
+  const from = Math.max(sec, start)
+  const next = Math.min(from + (elapsedMs / 1000) * speed, Math.max(from, loadedTo))
   return next >= duration ? { sec: duration, ended: true } : { sec: next, ended: false }
 }
 
@@ -40,15 +43,20 @@ export const NOT_LOADED = -Infinity
 /**
  * Where the timeline starts: 0 with live positions off; with them on, the first second loaded
  * (heroes or lane creeps: heroes appear a second after pre-game starts), or pre-game's start
- * while nothing has loaded. An older parse starts at 0.
+ * while it is still loading. An older parse starts at 0, and so does a match that never loads.
  */
-export function timelineStart(positions: Pick<Positions, 'players' | 'laneCreeps'> | undefined, liveEnabled: boolean): number {
+export function timelineStart(
+  positions: Pick<Positions, 'players' | 'laneCreeps'> | undefined,
+  liveEnabled: boolean,
+  loading: boolean,
+): number {
   if (!liveEnabled) return 0
   const firsts = [
     ...(positions?.players ?? []).flatMap((p) => (p.positions.length > 0 ? [p.positions[0][0]] : [])),
     ...(positions?.laneCreeps?.length ? [positions.laneCreeps[0][0]] : []),
   ]
-  return firsts.length > 0 ? Math.min(...firsts) : PRE_GAME_SECONDS
+  if (firsts.length > 0) return Math.min(...firsts)
+  return loading ? PRE_GAME_SECONDS : 0
 }
 
 /** A slider position no earlier than the timeline's start. */

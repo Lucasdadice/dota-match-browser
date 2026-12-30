@@ -85,22 +85,33 @@ describe('pre-game', () => {
   })
 
   it('starts the timeline at 0 with live positions off', () => {
-    expect(timelineStart(loaded(-90), false)).toBe(0)
+    expect(timelineStart(loaded(-90), false, false)).toBe(0)
   })
 
   it('starts it at the first second loaded', () => {
-    expect(timelineStart(loaded(-90), true)).toBe(-90)
-    expect(timelineStart(loaded(-60), true)).toBe(-60)
-    expect(timelineStart(loaded(0), true)).toBe(0) // an older parse
+    expect(timelineStart(loaded(-90), true, false)).toBe(-90)
+    expect(timelineStart(loaded(-60), true, false)).toBe(-60)
+    expect(timelineStart(loaded(0), true, false)).toBe(0) // an older parse
   })
 
   it('counts lane creeps too: heroes appear a second after pre-game starts', () => {
-    expect(timelineStart(loaded(-89, -90), true)).toBe(-90)
+    expect(timelineStart(loaded(-89, -90), true, false)).toBe(-90)
   })
 
-  it('waits at -1:30 while nothing is loaded', () => {
-    expect(timelineStart(undefined, true)).toBe(-90)
-    expect(timelineStart({ players: [] }, true)).toBe(-90)
+  it('waits at -1:30 while nothing is loaded yet', () => {
+    expect(timelineStart(undefined, true, true)).toBe(-90)
+    expect(timelineStart({ players: [] }, true, true)).toBe(-90)
+  })
+
+  it('starts at 0 when nothing loads: the replay expired or the parse failed', () => {
+    expect(timelineStart(undefined, true, false)).toBe(0)
+    expect(timelineStart({ players: [] }, true, false)).toBe(0)
+  })
+
+  it('plays on from the start when the data starts later than the slider waited', () => {
+    // Waiting at -1:30, then the data starts at -60: playback carries on from -60, not -89
+    expect(advance(-90, 1000, 8, 2400, -30, -60)).toEqual({ sec: -52, ended: false })
+    expect(advance(-90, 1000, 8, 2400, NOT_LOADED, -60)).toEqual({ sec: -60, ended: false })
   })
 
   it('moves a slider waiting before the data up to it', () => {

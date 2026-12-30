@@ -4,6 +4,7 @@ import type { Hero, Match } from '../../api/types'
 import { HeroIcon } from '../common/HeroIcon'
 import { coordToSvg, MAP_WORLD, mapImageForPatch } from '../../utils/mapCoords'
 import { formatTime, isRadiant } from '../../utils/formatters'
+import { positionAt } from '../../utils/positionAt'
 import type { Positions } from '../../api/positions'
 import { isParserConfigured, useMatchPositions, useServerCachedPositions } from '../../hooks/useMatchPositions'
 import { useSquareSize } from '../../hooks/useSquareSize'
@@ -25,13 +26,6 @@ function slotToParserPlayerId(slot: number): number {
 /** Parser playerId (Dire 5-9) back to the match's player_slot (Dire 128-132). */
 function parserPlayerIdToSlot(playerId: number): number {
   return playerId < 5 ? playerId : playerId - 5 + 128
-}
-
-function positionAt(positions: Array<[number, number, number]>, second: number): [number, number] | null {
-  if (positions.length === 0) return null
-  const idx = Math.min(Math.max(0, Math.floor(second)), positions.length - 1)
-  const p = positions[idx]
-  return [p[1], p[2]]
 }
 
 interface Props {
@@ -94,7 +88,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   // Play: the slider moves at `speed` game seconds per real second, a whole second at a time, until the end.
   useEffect(() => {
     if (!playing) return
-    let pos = playFrom(latest.current.currentSec, latest.current.duration)
+    let pos = playFrom(latest.current.currentSec, latest.current.duration, 0)
     let shown = Math.floor(pos)
     movedTo.current = null
     latest.current.onSeek(shown)
@@ -135,7 +129,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   const stopped = showLive && loadedTo !== undefined && positionsQuery.isError && !positionsQuery.isFetching
   const toggleLive = () => {
     if (!liveEnabled) {
-      const start = onLiveTurnedOn(currentSec, touched.current)
+      const start = onLiveTurnedOn(currentSec, touched.current, 0)
       onSeek(start.sec)
       if (start.play) {
         touched.current = true
@@ -431,10 +425,10 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
                 aria-label="Match loaded"
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={Math.round(loadedFraction(loadedTo, match.duration) * 100)}
+                aria-valuenow={Math.round(loadedFraction(loadedTo, match.duration, 0) * 100)}
                 className="absolute inset-x-0 -bottom-1 h-0.5 rounded bg-gray-800 overflow-hidden pointer-events-none"
               >
-                <div className="h-full bg-indigo-400 transition-[width] duration-300" style={{ width: `${loadedFraction(loadedTo, match.duration) * 100}%` }} />
+                <div className="h-full bg-indigo-400 transition-[width] duration-300" style={{ width: `${loadedFraction(loadedTo, match.duration, 0) * 100}%` }} />
               </div>
             )}
           </div>

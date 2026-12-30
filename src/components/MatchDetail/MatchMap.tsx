@@ -4,12 +4,16 @@ import type { Hero, Match } from '../../api/types'
 import { HeroIcon } from '../common/HeroIcon'
 import { coordToSvg, MAP_WORLD, mapImageForPatch } from '../../utils/mapCoords'
 import { formatTime, isRadiant } from '../../utils/formatters'
+import { positionAt } from '../../utils/positionAt'
 import type { Positions } from '../../api/positions'
 import { isParserConfigured, useMatchPositions, useServerCachedPositions } from '../../hooks/useMatchPositions'
 import { useSquareSize } from '../../hooks/useSquareSize'
 import { healthAt } from '../../utils/health'
 import { deathAt, FOUNTAIN } from '../../utils/death'
-import { advance, DEFAULT_SPEED, isLoadedAt, loadedFraction, PLAYBACK_SPEEDS, playFrom, onLiveTurnedOn, type PlaybackSpeed } from '../../utils/playback'
+import {
+  advance, clampToStart, DEFAULT_SPEED, isLoadedAt, loadedFraction, NOT_LOADED, PLAYBACK_SPEEDS, playFrom, onLiveTurnedOn,
+  timelineStart, type PlaybackSpeed,
+} from '../../utils/playback'
 import { campColor, campCountAt, laneCreepsBetween, type LaneCreepRow } from '../../utils/creeps'
 import { roshanAt, type RoshanState } from '../../utils/roshan'
 import { aegisAt } from '../../utils/aegis'
@@ -25,13 +29,6 @@ function slotToParserPlayerId(slot: number): number {
 /** Parser playerId (Dire 5-9) back to the match's player_slot (Dire 128-132). */
 function parserPlayerIdToSlot(playerId: number): number {
   return playerId < 5 ? playerId : playerId - 5 + 128
-}
-
-function positionAt(positions: Array<[number, number, number]>, second: number): [number, number] | null {
-  if (positions.length === 0) return null
-  const idx = Math.min(Math.max(0, Math.floor(second)), positions.length - 1)
-  const p = positions[idx]
-  return [p[1], p[2]]
 }
 
 interface Props {
@@ -52,17 +49,25 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   const liveEnabled = liveChoice ?? cachedOnServer
   const positionsQuery = useMatchPositions(String(match.match_id), liveEnabled)
   const positions = positionsQuery.data
-  // The last second live mode can show while the match loads (-1: none yet); undefined = no limit
-  const loadedTo = !liveEnabled ? undefined : positions ? positions.loadedTo : positionsQuery.isFetching ? -1 : undefined
+  // The last second live mode can show while the match loads (NOT_LOADED: none yet); undefined = no limit
+  const loadedTo = !liveEnabled ? undefined : positions ? positions.loadedTo : positionsQuery.isFetching ? NOT_LOADED : undefined
+  // The slider's first second: pre-game's start with live positions on, else 0:00
+  const start = timelineStart(positions, liveEnabled, positionsQuery.isFetching)
 
   // Mouse wheel over the slider panel: one game second per notch, up = forward. A native,
   // non-passive listener, because React's onWheel can't stop the page from scrolling.
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState<PlaybackSpeed>(DEFAULT_SPEED)
-  const latest = useRef({ currentSec, onSeek, duration: match.duration, speed, loadedTo })
+  const latest = useRef({ currentSec, onSeek, duration: match.duration, speed, loadedTo, start })
   useLayoutEffect(() => {
-    latest.current = { currentSec, onSeek, duration: match.duration, speed, loadedTo }
+    latest.current = { currentSec, onSeek, duration: match.duration, speed, loadedTo, start }
   })
+  // A slider before the start (waiting at -1:30 for a match whose data starts later, or left in
+  // pre-game when live positions go off) moves up to it.
+  useEffect(() => {
+    const sec = clampToStart(currentSec, start)
+    if (sec !== currentSec) onSeek(sec)
+  }, [currentSec, start, onSeek])
   // A second the person moved to by hand while the replay plays; playback carries on from it.
   const movedTo = useRef<number | null>(null)
   // The fractional second while the replay plays (null when it doesn't), so lane creeps can glide between seconds.
@@ -84,8 +89,8 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
       e.preventDefault()
       const dir = step(e.deltaY, e.deltaMode)
       if (dir === 0) return
-      const { currentSec: sec, duration } = latest.current
-      seekByHand(Math.min(duration, Math.max(0, sec + dir)))
+      const { currentSec: sec, duration, start: first } = latest.current
+      seekByHand(Math.min(duration, Math.max(first, sec + dir)))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     wheelCleanup.current = () => el.removeEventListener('wheel', onWheel)
@@ -94,18 +99,18 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   // Play: the slider moves at `speed` game seconds per real second, a whole second at a time, until the end.
   useEffect(() => {
     if (!playing) return
-    let pos = playFrom(latest.current.currentSec, latest.current.duration)
+    let pos = playFrom(latest.current.currentSec, latest.current.duration, latest.current.start)
     let shown = Math.floor(pos)
     movedTo.current = null
     latest.current.onSeek(shown)
     let last = performance.now()
     let frame = requestAnimationFrame(function tick(now) {
-      const { onSeek: seek, duration, speed: rate, loadedTo: limit } = latest.current
+      const { onSeek: seek, duration, speed: rate, loadedTo: limit, start: first } = latest.current
       if (movedTo.current !== null) {
         pos = shown = movedTo.current
         movedTo.current = null
       }
-      const step = advance(pos, now - last, rate, duration, limit)
+      const step = advance(pos, now - last, rate, duration, limit, first)
       last = now
       pos = step.sec
       playhead.current = step.ended ? null : pos
@@ -135,7 +140,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
   const stopped = showLive && loadedTo !== undefined && positionsQuery.isError && !positionsQuery.isFetching
   const toggleLive = () => {
     if (!liveEnabled) {
-      const start = onLiveTurnedOn(currentSec, touched.current)
+      const start = onLiveTurnedOn(currentSec, touched.current, timelineStart(positions, true, true))
       onSeek(start.sec)
       if (start.play) {
         touched.current = true
@@ -417,7 +422,7 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
           <div className="relative flex-1 flex items-center">
             <input
               type="range"
-              min={0}
+              min={start}
               max={match.duration}
               step={1}
               value={currentSec}
@@ -431,10 +436,10 @@ export function MatchMap({ match, heroMap, currentSec, onSeek, visible, colorMap
                 aria-label="Match loaded"
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={Math.round(loadedFraction(loadedTo, match.duration) * 100)}
+                aria-valuenow={Math.round(loadedFraction(loadedTo, match.duration, start) * 100)}
                 className="absolute inset-x-0 -bottom-1 h-0.5 rounded bg-gray-800 overflow-hidden pointer-events-none"
               >
-                <div className="h-full bg-indigo-400 transition-[width] duration-300" style={{ width: `${loadedFraction(loadedTo, match.duration) * 100}%` }} />
+                <div className="h-full bg-indigo-400 transition-[width] duration-300" style={{ width: `${loadedFraction(loadedTo, match.duration, start) * 100}%` }} />
               </div>
             )}
           </div>

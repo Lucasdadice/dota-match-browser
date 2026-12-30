@@ -17,10 +17,12 @@ export function formatDate(unixTs: number): string {
   })
 }
 
+/** m:ss on the game clock; pre-game reads -1:30. */
 export function formatTime(seconds: number): string {
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
-  return `${m}:${String(s).padStart(2, '0')}`
+  const abs = Math.abs(seconds)
+  const m = Math.floor(abs / 60)
+  const s = abs % 60
+  return `${seconds < 0 ? '-' : ''}${m}:${String(s).padStart(2, '0')}`
 }
 
 export function isRadiant(playerSlot: number): boolean {
